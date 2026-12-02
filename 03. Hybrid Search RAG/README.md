@@ -2,7 +2,7 @@
 
 **Category:** Retrieval Optimization  
 **Core idea:** Run keyword search (BM25) and vector search over the same chunks, fuse the two ranked lists, then rerank and generate as in Advanced RAG.  
-**Status:** Nearly done. Notes (basic concepts, three papers, interview docs 01 to 04), the API (8 steps, evaluated) and the UI (5 steps) are done. Result: weighted hybrid search raises correctness from 0.856 (Advanced RAG) to 1.000 at the same cost per question. Interview preparation doc 05 (project results) is next.
+**Status:** Done. Notes (15 basic concept notes, three papers explained, five interview preparation docs), the API (8 steps, evaluated) and the UI (5 steps). Result: weighted hybrid search raises correctness from 0.856 (Advanced RAG) to 1.000 at the same cost per question.
 
 ## Table of Contents
 
@@ -87,9 +87,9 @@ flowchart LR
 Read in this order, the same structure as Naive RAG and Advanced RAG.
 
 <table width="100%">
-<thead><tr><th><img src="../assets/spacer.png" align="right" width="58" height="1">#</th><th><img src="../assets/spacer.png" align="right" width="147" height="1">Folder</th><th><img src="../assets/spacer.png" align="right" width="1031" height="1">What it holds</th><th><img src="../assets/spacer.png" align="right" width="162" height="1">Status</th></tr></thead>
+<thead><tr><th><img src="../assets/spacer.png" align="right" width="62" height="1">#</th><th><img src="../assets/spacer.png" align="right" width="155" height="1">Folder</th><th><img src="../assets/spacer.png" align="right" width="1088" height="1">What it holds</th><th><img src="../assets/spacer.png" align="right" width="93" height="1">Status</th></tr></thead>
 <tbody>
-<tr><td>1</td><td><a href="01.%20Notes/">01. Notes</a></td><td>Basic concepts of hybrid search, the three papers explained section by section, interview preparation</td><td>In progress</td></tr>
+<tr><td>1</td><td><a href="01.%20Notes/">01. Notes</a></td><td>Basic concepts of hybrid search, the three papers explained section by section, interview preparation</td><td>Done</td></tr>
 <tr><td>2</td><td><a href="02.%20Papers/">02. Papers</a></td><td>The research papers as PDFs</td><td>Done</td></tr>
 <tr><td>3</td><td><a href="03.%20API/">03. API</a></td><td>FastAPI implementation built on the Advanced RAG API, with numbered design docs</td><td>Done</td></tr>
 <tr><td>4</td><td><a href="04.%20UI/">04. UI</a></td><td>React UI built on the Advanced RAG UI, showing keyword and vector results and the fusion</td><td>Done</td></tr>
