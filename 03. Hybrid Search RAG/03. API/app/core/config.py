@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     # Keyword retrieval: how many chunks BM25 returns before fusion
     keyword_top_k: int = 10
 
+    # Fusion: rrf (default, ranks only) or weighted (theoretical min-max scores); rrf_k and alpha as in the notes
+    fusion_method: str = "rrf"
+    rrf_k: int = 60
+    fusion_alpha: float = 0.5
+
     # Query rewriting: one gpt-4o-mini call that condenses follow-ups and rewrites the question
     rewrite_enabled: bool = True
     rewrite_history_turns: int = 3
