@@ -13,8 +13,10 @@ from app.reranking.reranker import RankedChunk, RerankOutcome
 from app.compression.compressor import CompressionOutcome
 from app.vectorstore.faiss_store import SearchResult
 from app.generation.prompts import NOT_FOUND_ANSWER
+from app.retrieval.hybrid import HybridRetrieval
 from app.rewriting.rewriter import RewriteResult
 from app.ingestion.document import Document
+from app.fusion.fusion import FusedResult
 from app.core.config import get_settings
 from app.services import rag_service
 import pytest
@@ -48,10 +50,10 @@ def fakes(monkeypatch):
         received["rewrite"] = (question, history)
         return RewriteResult(question, "How does Self-RAG work?", "Self-RAG reflection tokens", rewritten=True, reason="rewritten")
 
-    # Retrieval returns the three candidates
+    # Hybrid retrieval returns the three candidates
     def fake_retrieve(search_query):
         received["search_query"] = search_query
-        return candidates()
+        return HybridRetrieval(candidates=candidates())
 
     # Reranker puts the answer chunk first and the HR chunk last
     def fake_rerank(question, results):
@@ -60,7 +62,7 @@ def fakes(monkeypatch):
         return RerankOutcome(chunks, reranked=True, reason="reranked")
 
     monkeypatch.setattr(rag_service, "rewrite_query", fake_rewrite)
-    monkeypatch.setattr(rag_service, "retrieve_candidates", fake_retrieve)
+    monkeypatch.setattr(rag_service, "hybrid_candidates", fake_retrieve)
     monkeypatch.setattr(rag_service, "rerank", fake_rerank)
     return received
 
@@ -156,7 +158,7 @@ def test_empty_index_skips_llm(fakes, monkeypatch):
     """No candidates gives the not-found answer without a chat call."""
 
     # Nothing retrieved, and the real reranker handles the empty list
-    monkeypatch.setattr(rag_service, "retrieve_candidates", lambda search_query: [])
+    monkeypatch.setattr(rag_service, "hybrid_candidates", lambda search_query: HybridRetrieval())
     monkeypatch.setattr(rag_service, "rerank", lambda question, results: RerankOutcome(reason="no candidates"))
     monkeypatch.setattr(rag_service, "generate_answer", lambda messages: pytest.fail("generate_answer should not be called"))
 
@@ -194,3 +196,28 @@ def test_compression_shortens_sources_and_renumbers(fakes, monkeypatch):
 
     # The first kept chunk is marked as not sent
     assert [(c.retrieval_rank, c.kept, c.citation) for c in result.trace.candidates] == [(2, False, None), (1, True, 1), (3, False, None)]
+
+
+def test_trace_records_fusion_details(fakes, monkeypatch):
+    """Each trace candidate shows its vector rank, keyword rank, BM25 and fused score."""
+
+    # Hybrid retrieval with fusion details for the three candidates
+    results = candidates()
+    fused = [
+        FusedResult(results[0].document, 0, 0.0328, vector_rank=1, vector_score=0.62, keyword_rank=1, keyword_score=7.5),
+        FusedResult(results[1].document, 1, 0.0161, vector_rank=2, vector_score=0.60),
+        FusedResult(results[2].document, 2, 0.0159, keyword_rank=3, keyword_score=2.1, vector_score=0.20),
+    ]
+    retrieval = HybridRetrieval(candidates=results, fused=fused, fusion_method="rrf", vector_count=10, keyword_count=10, union_count=17)
+    monkeypatch.setattr(rag_service, "hybrid_candidates", lambda search_query: retrieval)
+    monkeypatch.setattr(rag_service, "generate_answer", lambda messages: "ok [1]")
+
+    # Run the pipeline
+    trace = rag_service.answer_question("How does Self-RAG work?").trace
+
+    # List sizes and per-candidate details (the reranker moved retrieval rank 2 to the top)
+    assert (trace.fusion_method, trace.vector_count, trace.keyword_count, trace.union_count) == ("rrf", 10, 10, 17)
+    by_rank = {c.retrieval_rank: c for c in trace.candidates}
+    assert (by_rank[1].vector_rank, by_rank[1].keyword_rank, by_rank[1].keyword_score) == (1, 1, 7.5)
+    assert (by_rank[2].vector_rank, by_rank[2].keyword_rank) == (2, None)
+    assert (by_rank[3].vector_rank, by_rank[3].keyword_rank, by_rank[3].fused_score) == (None, 3, 0.0159)

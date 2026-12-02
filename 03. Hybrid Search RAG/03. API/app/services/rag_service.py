@@ -1,20 +1,23 @@
 """
 RAG service (online query pipeline).
 
-This file runs the full Advanced RAG query pipeline for one question:
+This file runs the full Hybrid Search RAG query pipeline for one question:
 
-    rewrite -> retrieve candidates -> rerank -> select chunks -> (compress) -> generate
+    rewrite -> vector + keyword search -> fuse -> rerank -> select chunks
+    -> (compress) -> generate
 
 The rewriter turns the question (and the recent chat turns) into a
-standalone question and a search query. The search query finds the
-candidate chunks, the reranker scores them against the standalone question,
+standalone question and a search query. The search query goes to vector
+search and to BM25 keyword search, and the two lists are fused into the
+candidate chunks (doc 06). The reranker scores them against the standalone question,
 and the selector keeps the best few. If compression is switched on, only
 the sentences of the kept chunks that help answer are kept. The generator
 answers the standalone question from the kept (and compressed) chunks only.
 
 It returns the answer, the sources used (citations), the usage of the run
 (tokens, cost, time) and a trace of every stage: the questions at each step,
-every candidate with its similarity, reranker score and whether it was kept,
+every candidate with its vector rank, keyword rank, fused rank, cosine and
+BM25 scores, reranker score and whether it was kept,
 and the tokens, cost and time of each stage. If no chunk is kept (empty index or nothing
 relevant), it returns the fixed not-found answer without calling the chat
 model. Like the ingestion service, it knows nothing about HTTP.
@@ -23,14 +26,15 @@ model. Like the ingestion service, it knows nothing about HTTP.
 # Imports
 from app.generation.prompts import NOT_FOUND_ANSWER, build_messages, source_label
 from app.core.logging import get_logger, is_debug, log_detail, log_step, preview
-from app.retrieval.retriever import retrieve_candidates
-from app.compression.compressor import compress_chunks
 from app.services.usage import track_stage, track_usage
+from app.compression.compressor import compress_chunks
 from app.reranking.reranker import RankedChunk, rerank
 from app.vectorstore.faiss_store import SearchResult
 from app.generation.generator import generate_answer
+from app.retrieval.hybrid import hybrid_candidates
 from app.reranking.selector import select_chunks
 from app.rewriting.rewriter import rewrite_query
+from app.fusion.fusion import FusedResult
 from app.core.config import get_settings
 from dataclasses import dataclass, field
 import time
@@ -88,7 +92,7 @@ class Usage:
 class TraceCandidate:
     """One retrieved candidate and what happened to it."""
 
-    # Position before and after reranking (1 = best)
+    # Position after fusion (before reranking) and after reranking (1 = best)
     retrieval_rank: int
     final_rank: int
 
@@ -104,6 +108,14 @@ class TraceCandidate:
     # Sent to the generator, and its citation number when sent
     kept: bool
     citation: int | None = None
+
+    # Position in the vector and keyword top lists (None when not in that list)
+    vector_rank: int | None = None
+    keyword_rank: int | None = None
+
+    # BM25 score of the chunk for the search query, and its fused score
+    keyword_score: float | None = None
+    fused_score: float | None = None
 
 
 @dataclass
@@ -127,6 +139,12 @@ class Trace:
     compression_reason: str = ""
     context_chars_before: int = 0
     context_chars_after: int = 0
+
+    # Fusion method, and how many chunks the vector list, the keyword list and their union held
+    fusion_method: str = ""
+    vector_count: int = 0
+    keyword_count: int = 0
+    union_count: int = 0
 
     # Every candidate, in final order
     candidates: list[TraceCandidate] = field(default_factory=list)
@@ -162,8 +180,8 @@ def elapsed_ms(start: float) -> int:
     return round((time.perf_counter() - start) * 1000)
 
 
-def build_trace_candidates(chunks: list[RankedChunk], sent: list[RankedChunk]) -> list[TraceCandidate]:
-    """Describe every candidate in final order, with the citation number of those sent to the generator."""
+def build_trace_candidates(chunks: list[RankedChunk], sent: list[RankedChunk], fused: list[FusedResult]) -> list[TraceCandidate]:
+    """Describe every candidate in final order, with its fusion details and the citation number of those sent."""
 
     # Citation number of every chunk that was sent, by object identity
     citations = {id(chunk): number for number, chunk in enumerate(sent, start=1)}
@@ -173,6 +191,9 @@ def build_trace_candidates(chunks: list[RankedChunk], sent: list[RankedChunk]) -
     for final_rank, chunk in enumerate(chunks, start=1):
         meta = chunk.result.document.metadata
         citation = citations.get(id(chunk))
+
+        # Fusion details of this candidate (its fused position is its retrieval rank)
+        details = fused[chunk.retrieval_rank - 1] if chunk.retrieval_rank <= len(fused) else None
         candidates.append(TraceCandidate(
             retrieval_rank=chunk.retrieval_rank,
             final_rank=final_rank,
@@ -183,19 +204,24 @@ def build_trace_candidates(chunks: list[RankedChunk], sent: list[RankedChunk]) -
             rerank_score=chunk.rerank_score,
             kept=citation is not None,
             citation=citation,
+            vector_rank=details.vector_rank if details else None,
+            keyword_rank=details.keyword_rank if details else None,
+            keyword_score=round(details.keyword_score, 3) if details and details.keyword_score is not None else None,
+            fused_score=round(details.score, 5) if details else None,
         ))
     return candidates
 
 
 def log_candidates(candidates: list[TraceCandidate]) -> None:
-    """One log line per candidate: new rank, old rank, similarity, score, kept mark, file and page."""
+    """One log line per candidate: new rank, fused rank, vector and keyword ranks, scores, kept mark, file and page."""
 
-    # Kept chunks are marked with "keep", the others are dimmed
+    # Kept chunks are marked with "keep", the others are dimmed; "-" means not in that list
     for candidate in candidates:
         score = "-" if candidate.rerank_score is None else f"{candidate.rerank_score:.0f}"
         mark = "[green]keep[/]" if candidate.kept else "[dim]drop[/]"
         page = f"p.{candidate.page}" if candidate.page else "-"
-        log_detail(log, f"#{candidate.final_rank}", f"{mark}  was #{candidate.retrieval_rank}  sim=[cyan]{candidate.similarity:.3f}[/]  score=[cyan]{score}[/]  {candidate.source}  [dim]{page}[/]")
+        ranks = f"vec={candidate.vector_rank or '-'} kw={candidate.keyword_rank or '-'}"
+        log_detail(log, f"#{candidate.final_rank}", f"{mark}  was #{candidate.retrieval_rank}  {ranks}  sim=[cyan]{candidate.similarity:.3f}[/]  score=[cyan]{score}[/]  {candidate.source}  [dim]{page}[/]")
 
 
 def stage_usage(stages: dict, usd_to_inr: float) -> dict:
@@ -254,11 +280,19 @@ def answer_question(question: str, history: list[dict] | None = None, usage_kind
             log_detail(log, "standalone", f"\"{preview(rewrite.standalone_question, limit + 60)}\"")
             log_detail(log, "search", f"\"{preview(rewrite.search_query, limit + 60)}\"")
 
-        # Stage 2: retrieve candidates with the search query
+        # Stage 2: vector and keyword search with the search query, fused into the candidates
         with track_stage(meter, "retrieve"), log_step(log, "retrieve") as step:
-            candidates = retrieve_candidates(rewrite.search_query)
+            retrieval = hybrid_candidates(rewrite.search_query)
+            candidates = retrieval.candidates
+            step["vector"] = retrieval.vector_count
+            step["keyword"] = retrieval.keyword_count
+            step["union"] = retrieval.union_count
             step["candidates"] = len(candidates)
-            step["top_similarity"] = round(candidates[0].score, 3) if candidates else None
+            step["fusion"] = retrieval.fusion_method
+        trace.fusion_method = retrieval.fusion_method
+        trace.vector_count = retrieval.vector_count
+        trace.keyword_count = retrieval.keyword_count
+        trace.union_count = retrieval.union_count
 
         # Stage 3: score the candidates against the standalone question
         with track_stage(meter, "rerank"), log_step(log, "rerank") as step:
@@ -285,7 +319,7 @@ def answer_question(question: str, history: list[dict] | None = None, usage_kind
             log_detail(log, "compress", f"chars=[cyan]{compression.chars_before}[/] -> [cyan]{compression.chars_after}[/]  chunks={len(selection.kept)} -> {len(sent)}")
 
         # Every candidate with its rank, score and citation number
-        trace.candidates = build_trace_candidates(outcome.chunks, sent)
+        trace.candidates = build_trace_candidates(outcome.chunks, sent, retrieval.fused)
         log_candidates(trace.candidates)
 
         # Nothing to answer from: fixed answer without calling the chat model

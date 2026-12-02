@@ -5,8 +5,10 @@ This file defines the request and response of POST /query. The request holds
 the question and, for follow-up questions, the earlier turns of the chat.
 The response holds the answer, the sources (citations) it was generated
 from, the usage (tokens, cost in USD and INR, time) and a trace of every
-pipeline stage: the rewritten questions, every candidate chunk with its
-similarity, reranker score and whether it was kept, and the time per stage.
+pipeline stage: the rewritten questions, the size of the vector and keyword
+lists, every candidate chunk with its vector, keyword and fused rank, cosine
+and BM25 scores, reranker score and whether it was kept, and the time per
+stage.
 """
 
 # Imports
@@ -89,6 +91,14 @@ class TraceCandidateResponse(BaseModel):
     kept: bool
     citation: int | None = None
 
+    # Position in the vector and keyword top lists (None when not in that list)
+    vector_rank: int | None = None
+    keyword_rank: int | None = None
+
+    # BM25 score for the search query and fused score
+    keyword_score: float | None = None
+    fused_score: float | None = None
+
 
 class TraceResponse(BaseModel):
     """What every stage of the pipeline did."""
@@ -110,6 +120,12 @@ class TraceResponse(BaseModel):
     compression_reason: str = ""
     context_chars_before: int = 0
     context_chars_after: int = 0
+
+    # Fusion method and the size of the vector list, the keyword list and their union
+    fusion_method: str = ""
+    vector_count: int = 0
+    keyword_count: int = 0
+    union_count: int = 0
 
     # Every candidate in final order, and milliseconds per stage
     candidates: list[TraceCandidateResponse]
