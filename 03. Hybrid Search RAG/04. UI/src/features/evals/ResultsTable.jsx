@@ -2,7 +2,8 @@
  * Results table.
  *
  * One row per test case of a run: the question, whether the expected file
- * was retrieved, the four metric scores and the overall score. Clicking a row
+ * was retrieved, whether an evidence chunk was kept (with its fused rank in
+ * the tooltip), the four metric scores and the overall score. Clicking a row
  * expands it to show the answer next to the reference answer, the judge's
  * reason for every metric and the retrieved chunks (relevant ones marked).
  * Cases that failed show their error.
@@ -28,6 +29,17 @@ function Hit({ value }) {
   return value
     ? <Tooltip content="Expected file was retrieved"><Check className="size-4 text-success" /></Tooltip>
     : <Tooltip content="Expected file was not retrieved"><X className="size-4 text-danger" /></Tooltip>
+}
+
+// Evidence chunk icon: kept, not kept, or no evidence labels; the tooltip says where it was found
+function EvidenceHit({ chunk }) {
+  if (!chunk) {
+    return <Tooltip content="No evidence labels for this case"><Minus className="size-4 text-subtle-foreground" /></Tooltip>
+  }
+  const where = `vector ${chunk.vector_hit ? 'yes' : 'no'}, keyword ${chunk.keyword_hit ? 'yes' : 'no'}, fused rank ${chunk.candidate_rank ?? 'none'}`
+  return chunk.kept_hit
+    ? <Tooltip content={`Evidence chunk kept (${where})`}><Check className="size-4 text-success" /></Tooltip>
+    : <Tooltip content={`Evidence chunk not kept (${where})`}><X className="size-4 text-danger" /></Tooltip>
 }
 
 // Expanded details of one case
@@ -90,6 +102,7 @@ export default function ResultsTable({ run }) {
           <tr className="border-y bg-muted/50 text-left text-[11.5px] text-muted-foreground">
             <th className="px-5 py-2 font-medium">Question</th>
             <th className="px-2 py-2 text-center font-medium">Hit</th>
+            <th className="px-2 py-2 text-center font-medium">Evidence</th>
             {METRICS.map(({ key, label, hint }) => (
               <th key={key} className="hidden px-2 py-2 text-right font-medium md:table-cell">
                 <Tooltip content={hint}><span className="cursor-help">{label.split(' ')[0]}</span></Tooltip>
@@ -112,10 +125,11 @@ export default function ResultsTable({ run }) {
                   </div>
                 </td>
                 {result.error ? (
-                  <td colSpan={METRICS.length + 2} className="px-5 py-3 text-right text-[12.5px] text-danger">{result.error}</td>
+                  <td colSpan={METRICS.length + 3} className="px-5 py-3 text-right text-[12.5px] text-danger">{result.error}</td>
                 ) : (
                   <>
                     <td className="px-2 py-3"><div className="flex justify-center"><Hit value={result.retrieval_hit} /></div></td>
+                    <td className="px-2 py-3"><div className="flex justify-center"><EvidenceHit chunk={result.chunk} /></div></td>
                     {METRICS.map(({ key }) => {
                       const score = result.metrics[key]?.score ?? null
                       return <td key={key} className={cn('hidden px-2 py-3 text-right font-mono tabular-nums md:table-cell', CELL[scoreTone(score).tone])}>{formatScore(score)}</td>
@@ -125,12 +139,12 @@ export default function ResultsTable({ run }) {
                 )}
               </tr>
               {open === result.id && !result.error && (
-                <tr className="border-b"><td colSpan={METRICS.length + 3} className="p-0"><CaseDetails result={result} /></td></tr>
+                <tr className="border-b"><td colSpan={METRICS.length + 4} className="p-0"><CaseDetails result={result} /></td></tr>
               )}
             </Fragment>
           ))}
           {run.results.length === 0 && (
-            <tr><td colSpan={METRICS.length + 3} className="px-5 py-10 text-center text-muted-foreground">The first case is being evaluated...</td></tr>
+            <tr><td colSpan={METRICS.length + 4} className="px-5 py-10 text-center text-muted-foreground">The first case is being evaluated...</td></tr>
           )}
         </tbody>
       </table>

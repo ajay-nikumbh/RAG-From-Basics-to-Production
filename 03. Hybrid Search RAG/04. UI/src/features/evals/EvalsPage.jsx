@@ -2,15 +2,16 @@
  * Evals page.
  *
  * This file is the evaluation workspace. The header has the preset choice
- * (current settings, or an ablation preset A to E) and the "Run evaluation"
+ * (current settings, or a retrieval preset A to E) and the "Run evaluation"
  * button, which starts a run of the built-in test set (POST /evals/runs).
- * The left column shows the preset comparison (newest run of each preset
- * side by side, changes against the Naive baseline A), then the selected
- * run: its summary (overall score, metric averages, hit rates, cost) and the
- * table of test cases with expandable details. The right column holds the run
- * history with a trend of overall scores, and the test set. While a run is
- * in progress the report is polled every 2 seconds, so scores appear case by
- * case. With no runs yet, the page explains what a run does.
+ * The left column shows the preset comparison (mean of the runs of each
+ * preset side by side, changes against the vector-only baseline A), then
+ * the selected run: its summary (overall score, metric averages, evidence
+ * and hit rates, cost) and the table of test cases with expandable details.
+ * The right column holds the run history with a trend of overall scores, and
+ * the test set. While a run is in progress the report is polled every 2
+ * seconds, so scores appear case by case. With no runs yet, the page
+ * explains what a run does.
  */
 
 // Imports
@@ -30,7 +31,7 @@ import RunHistory from './RunHistory'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-// Preset choices in ablation order; null runs with the current settings
+// Preset choices in API order; null runs with the current settings
 const PRESET_CHOICES = [null, 'A', 'B', 'C', 'D', 'E']
 
 // First screen before any run

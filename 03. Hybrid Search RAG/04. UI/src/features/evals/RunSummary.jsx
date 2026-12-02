@@ -2,9 +2,9 @@
  * Run summary.
  *
  * The headline of one evaluation run: the overall score as a gauge, the four
- * metric averages, the hit rates (expected file sent, and among the
- * candidates), passed cases, average answer time and cost, plus the preset
- * and stage settings the run used. While the run is in progress a
+ * metric averages, the chunk-level evidence rates (evidence chunk among the
+ * candidates and kept) and the file hit rate, passed cases, average answer
+ * time and cost, plus the preset, retrieval and stage settings the run used. While the run is in progress a
  * progress bar shows how many cases are done.
  */
 
@@ -36,7 +36,8 @@ export default function RunSummary({ run }) {
   const progress = run.total ? run.completed / run.total : 0
   const percent = (value) => (value === null || value === undefined ? '-' : `${Math.round(value * 100)}%`)
   const pipeline = run.pipeline ?? {}
-  const stages = [pipeline.rewrite_enabled && 'rewrite', pipeline.rerank_enabled && `rerank ${pipeline.candidate_k}`, pipeline.compression_enabled && 'compress'].filter(Boolean).join(' + ') || 'top 4 only'
+  const retrieval = pipeline.retrieval_mode === 'hybrid' ? `hybrid ${pipeline.fusion_method}` : pipeline.retrieval_mode ? `${pipeline.retrieval_mode} only` : null
+  const stages = [retrieval, pipeline.rewrite_enabled && 'rewrite', pipeline.rerank_enabled && `rerank ${pipeline.candidate_k}`, pipeline.compression_enabled && 'compress'].filter(Boolean).join(' + ') || 'top 4 only'
 
   return (
     <Card>
@@ -84,9 +85,10 @@ export default function RunSummary({ run }) {
         </div>
 
         {/* Retrieval, time and cost */}
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <Fact label="Hit rate" value={percent(summary.retrieval_hit_rate)} detail="Expected file sent" />
-          <Fact label="Candidate hit rate" value={percent(summary.candidate_hit_rate)} detail="Among the candidates" />
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+          <Fact label="Evidence in candidates" value={percent(summary.candidate_chunk_hit_rate)} detail={`Vector ${percent(summary.vector_chunk_hit_rate)}, keyword ${percent(summary.keyword_chunk_hit_rate)}`} />
+          <Fact label="Evidence kept" value={percent(summary.kept_chunk_hit_rate)} detail="Answer chunk sent" />
+          <Fact label="File hit rate" value={percent(summary.retrieval_hit_rate)} detail="Expected file sent" />
           <Fact label="Avg answer time" value={formatMs(summary.avg_latency_ms)} detail="All stages" />
           <Fact label="Run cost" value={formatInr(summary.cost_inr)} detail="Answers plus judge" />
           <Fact label="Errors" value={summary.failed_cases} detail={summary.failed_cases ? 'See the table' : 'All cases finished'} />

@@ -186,7 +186,7 @@ export function getEvalRun(id) {
   return request(`/evals/runs/${encodeURIComponent(id)}`)
 }
 
-// GET /evals/presets: the ablation presets A to E
+// GET /evals/presets: the retrieval presets A to E
 export function getEvalPresets() {
   return request('/evals/presets')
 }
