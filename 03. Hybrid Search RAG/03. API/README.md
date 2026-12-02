@@ -1,6 +1,6 @@
 # Hybrid Search RAG API
 
-**Status:** In progress. Step 1 (project base) done.
+**Status:** In progress. Steps 1 and 2 done.
 
 The Hybrid Search RAG API starts from the [Advanced RAG API](../../02.%20Advanced%20RAG/03.%20API/) (rewriting, reranking, threshold, trace, per-stage cost, evaluation presets) and add keyword search and fusion step by step, one feature per commit, each with its numbered design doc in `docs/`.
 
@@ -10,7 +10,7 @@ The Hybrid Search RAG API starts from the [Advanced RAG API](../../02.%20Advance
 <thead><tr><th><img src="../../assets/spacer.png" align="right" width="52" height="1">Step</th><th><img src="../../assets/spacer.png" align="right" width="261" height="1">Feature</th><th><img src="../../assets/spacer.png" align="right" width="915" height="1">What it adds</th><th><img src="../../assets/spacer.png" align="right" width="170" height="1">Status</th></tr></thead>
 <tbody>
 <tr><td>1</td><td>Project base</td><td>Copy of the Advanced RAG API as the starting point, own data folders, port and settings</td><td><a href="docs/01.%20Project%20Base%20and%20Folder%20Structure.md">Done (doc 01)</a></td></tr>
-<tr><td>2</td><td>Text analysis</td><td>Tokeniser for keyword search: lower-casing, punctuation, stop words, numbers and codes kept</td><td>Planned</td></tr>
+<tr><td>2</td><td>Text analysis</td><td>Tokeniser for keyword search: lower-casing, punctuation, stop words, numbers and codes kept</td><td><a href="docs/02.%20Text%20Analysis%20for%20Keyword%20Search.md">Done (doc 02)</a></td></tr>
 <tr><td>3</td><td>BM25 index</td><td>Keyword index over the same chunks, built at ingestion, saved and loaded with the FAISS index</td><td>Planned</td></tr>
 <tr><td>4</td><td>Keyword retrieval</td><td>Top N chunks by BM25 score for the search query</td><td>Planned</td></tr>
 <tr><td>5</td><td>Fusion</td><td>Reciprocal Rank Fusion and weighted score fusion of the keyword and vector lists</td><td>Planned</td></tr>
