@@ -9,7 +9,7 @@ one search query it:
 3. fills in the exact score each chunk is missing (the cosine of a chunk
    found only by keyword search, the BM25 score of a chunk found only by
    vector search), so every candidate has both scores,
-4. fuses the two lists (RRF by default, weighted fusion as a setting) and
+4. fuses the two lists (weighted fusion by default, RRF as a setting) and
    keeps the top candidate_k for the reranker.
 
 The retrieval_mode setting chooses which lists take part: both (hybrid,

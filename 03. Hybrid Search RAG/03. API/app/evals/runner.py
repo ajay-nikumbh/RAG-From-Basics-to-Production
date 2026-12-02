@@ -75,12 +75,12 @@ PRESETS = {
     },
     "C": {
         "name": "Hybrid RRF",
-        "description": "Vector and keyword top 10 fused with RRF (k = 60) into 10 candidates (the default)",
+        "description": "Vector and keyword top 10 fused with RRF (k = 60) into 10 candidates",
         "changes": {**ADVANCED_STAGES, "retrieval_mode": "hybrid", "fusion_method": "rrf", "candidate_k": 10},
     },
     "D": {
         "name": "Hybrid weighted",
-        "description": "Weighted fusion, theoretical min-max, alpha 0.5, 10 candidates",
+        "description": "Weighted fusion, theoretical min-max, alpha 0.5, 10 candidates (the default since doc 09)",
         "changes": {**ADVANCED_STAGES, "retrieval_mode": "hybrid", "fusion_method": "weighted", "fusion_alpha": 0.5, "candidate_k": 10},
     },
     "E": {

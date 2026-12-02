@@ -37,7 +37,7 @@ class PipelineSettings(BaseModel):
     # Hybrid retrieval: mode, list lengths, fusion and BM25 settings
     retrieval_mode: str = "hybrid"
     keyword_top_k: int = 10
-    fusion_method: str = "rrf"
+    fusion_method: str = "weighted"
     rrf_k: int = 60
     fusion_alpha: float = 0.5
     bm25_k1: float = 1.2

@@ -74,8 +74,8 @@ class Settings(BaseSettings):
     # Keyword retrieval: how many chunks BM25 returns before fusion
     keyword_top_k: int = 10
 
-    # Fusion: rrf (default, ranks only) or weighted (theoretical min-max scores); rrf_k and alpha as in the notes
-    fusion_method: Literal["rrf", "weighted"] = "rrf"
+    # Fusion: weighted (default since the evaluation, doc 09: theoretical min-max scores) or rrf (ranks only)
+    fusion_method: Literal["rrf", "weighted"] = "weighted"
     rrf_k: int = Field(default=60, ge=0)
     fusion_alpha: float = Field(default=0.5, ge=0.0, le=1.0)
 

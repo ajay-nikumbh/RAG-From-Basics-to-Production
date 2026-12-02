@@ -8,10 +8,11 @@ id they share in the FAISS store and the BM25 index.
 Two methods (basic concepts notes 09 and 10, and the RRF and fusion
 functions paper notes):
 
-- Reciprocal Rank Fusion (default): each chunk gets 1 / (k + rank) from every
-  list it is in, k = 60. Only ranks are used, so the two score scales never
+- Reciprocal Rank Fusion: each chunk gets 1 / (k + rank) from every list it
+  is in, k = 60. Only ranks are used, so the two score scales never
   meet. A chunk missing from a list gets nothing from it.
-- Weighted fusion: alpha x normalised cosine + (1 - alpha) x normalised BM25,
+- Weighted fusion (the default since the evaluation, doc 09): alpha x
+  normalised cosine + (1 - alpha) x normalised BM25,
   with theoretical min-max normalisation (lower bound 0 for BM25 and -1 for
   cosine, upper bound the highest score among the candidates). A chunk found
   by one list can have its missing score filled in exactly by the caller;

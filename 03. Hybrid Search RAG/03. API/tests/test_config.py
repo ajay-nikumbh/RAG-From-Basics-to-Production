@@ -68,7 +68,7 @@ def test_hybrid_settings_defaults():
 
     # Defaults without any environment variables
     settings = Settings(_env_file=None)
-    assert (settings.retrieval_mode, settings.fusion_method, settings.rrf_k, settings.fusion_alpha) == ("hybrid", "rrf", 60, 0.5)
+    assert (settings.retrieval_mode, settings.fusion_method, settings.rrf_k, settings.fusion_alpha) == ("hybrid", "weighted", 60, 0.5)
     assert (settings.keyword_top_k, settings.bm25_k1, settings.bm25_b, settings.keyword_stemming) == (10, 1.2, 0.75, False)
 
 
@@ -77,10 +77,10 @@ def test_hybrid_settings_from_environment(monkeypatch):
 
     # Set the variables for this test only
     monkeypatch.setenv("RETRIEVAL_MODE", "vector")
-    monkeypatch.setenv("FUSION_METHOD", "weighted")
+    monkeypatch.setenv("FUSION_METHOD", "rrf")
     monkeypatch.setenv("FUSION_ALPHA", "0.3")
     settings = Settings(_env_file=None)
-    assert (settings.retrieval_mode, settings.fusion_method, settings.fusion_alpha) == ("vector", "weighted", 0.3)
+    assert (settings.retrieval_mode, settings.fusion_method, settings.fusion_alpha) == ("vector", "rrf", 0.3)
 
 
 def test_invalid_hybrid_settings_are_rejected():
