@@ -121,11 +121,15 @@ class TraceResponse(BaseModel):
     context_chars_before: int = 0
     context_chars_after: int = 0
 
-    # Fusion method and the size of the vector list, the keyword list and their union
+    # Retrieval mode, fusion method and the size of the vector list, the keyword list and their union
+    retrieval_mode: str = ""
     fusion_method: str = ""
     vector_count: int = 0
     keyword_count: int = 0
     union_count: int = 0
+
+    # Milliseconds of each part of the retrieve stage: vector, keyword, fusion
+    retrieval_timings_ms: dict[str, float] = {}
 
     # Every candidate in final order, and milliseconds per stage
     candidates: list[TraceCandidateResponse]

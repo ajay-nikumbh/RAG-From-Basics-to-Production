@@ -17,6 +17,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import lru_cache
+from typing import Literal
+from pydantic import Field
 from pathlib import Path
 
 
@@ -66,13 +68,16 @@ class Settings(BaseSettings):
     bm25_b: float = 0.75
     keyword_stemming: bool = False
 
+    # Retrieval mode: hybrid (default), vector only (Advanced RAG behaviour) or keyword only
+    retrieval_mode: Literal["hybrid", "vector", "keyword"] = "hybrid"
+
     # Keyword retrieval: how many chunks BM25 returns before fusion
     keyword_top_k: int = 10
 
     # Fusion: rrf (default, ranks only) or weighted (theoretical min-max scores); rrf_k and alpha as in the notes
-    fusion_method: str = "rrf"
-    rrf_k: int = 60
-    fusion_alpha: float = 0.5
+    fusion_method: Literal["rrf", "weighted"] = "rrf"
+    rrf_k: int = Field(default=60, ge=0)
+    fusion_alpha: float = Field(default=0.5, ge=0.0, le=1.0)
 
     # Query rewriting: one gpt-4o-mini call that condenses follow-ups and rewrites the question
     rewrite_enabled: bool = True

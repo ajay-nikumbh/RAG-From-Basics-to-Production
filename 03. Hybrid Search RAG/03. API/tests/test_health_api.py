@@ -34,5 +34,11 @@ def test_health_reports_status_and_pipeline_settings():
     assert body["pipeline"]["max_chunks"] == settings.max_chunks
     assert body["pipeline"]["compression_enabled"] == settings.compression_enabled
 
+    # Hybrid retrieval settings are reported too
+    assert body["pipeline"]["retrieval_mode"] == settings.retrieval_mode
+    assert body["pipeline"]["fusion_method"] == settings.fusion_method
+    assert body["pipeline"]["rrf_k"] == settings.rrf_k
+    assert body["pipeline"]["keyword_top_k"] == settings.keyword_top_k
+
     # The API key never appears in the response
     assert not settings.azure_openai_api_key or settings.azure_openai_api_key not in str(body)

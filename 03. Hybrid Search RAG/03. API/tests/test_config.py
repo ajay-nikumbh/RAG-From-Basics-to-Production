@@ -8,6 +8,8 @@ override_settings() changes values only inside its block.
 
 # Imports
 from app.core.config import Settings, get_settings, override_settings
+from pydantic import ValidationError
+import pytest
 
 
 def test_stage_defaults():
@@ -59,3 +61,32 @@ def test_override_settings_applies_inside_block_only():
     # After the block the shared settings are back and unchanged
     assert get_settings() is shared
     assert shared.rerank_enabled is before
+
+
+def test_hybrid_settings_defaults():
+    """The hybrid retrieval settings default to the values chosen in the notes."""
+
+    # Defaults without any environment variables
+    settings = Settings(_env_file=None)
+    assert (settings.retrieval_mode, settings.fusion_method, settings.rrf_k, settings.fusion_alpha) == ("hybrid", "rrf", 60, 0.5)
+    assert (settings.keyword_top_k, settings.bm25_k1, settings.bm25_b, settings.keyword_stemming) == (10, 1.2, 0.75, False)
+
+
+def test_hybrid_settings_from_environment(monkeypatch):
+    """Mode, fusion method and alpha can be changed from environment variables."""
+
+    # Set the variables for this test only
+    monkeypatch.setenv("RETRIEVAL_MODE", "vector")
+    monkeypatch.setenv("FUSION_METHOD", "weighted")
+    monkeypatch.setenv("FUSION_ALPHA", "0.3")
+    settings = Settings(_env_file=None)
+    assert (settings.retrieval_mode, settings.fusion_method, settings.fusion_alpha) == ("vector", "weighted", 0.3)
+
+
+def test_invalid_hybrid_settings_are_rejected():
+    """An unknown mode or method, or alpha outside 0 to 1, is an error at startup."""
+
+    # Each bad value fails validation
+    for bad in ({"retrieval_mode": "sparse"}, {"fusion_method": "condorcet"}, {"fusion_alpha": 1.5}):
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None, **bad)

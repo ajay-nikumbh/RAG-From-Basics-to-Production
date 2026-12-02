@@ -279,9 +279,15 @@ def evaluate_cases(report: dict, cases: list[dict]) -> None:
 def pipeline_settings() -> dict:
     """The stage settings a run uses, saved with the report."""
 
-    # Switches and limits of every Advanced RAG stage
+    # Hybrid retrieval settings and the switches and limits of every Advanced RAG stage
     settings = get_settings()
     return {
+        "retrieval_mode": settings.retrieval_mode,
+        "keyword_top_k": settings.keyword_top_k,
+        "fusion_method": settings.fusion_method,
+        "rrf_k": settings.rrf_k,
+        "fusion_alpha": settings.fusion_alpha,
+        "keyword_stemming": settings.keyword_stemming,
         "rewrite_enabled": settings.rewrite_enabled,
         "candidate_k": settings.candidate_k,
         "rerank_enabled": settings.rerank_enabled,

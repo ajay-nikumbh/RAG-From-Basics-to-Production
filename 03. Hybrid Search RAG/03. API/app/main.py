@@ -50,6 +50,7 @@ async def lifespan(app: FastAPI):
     log.info(f"  rewrite       enabled=[cyan]{settings.rewrite_enabled}[/]  history_turns=[cyan]{settings.rewrite_history_turns}[/]")
     log.info(f"  rerank        enabled=[cyan]{settings.rerank_enabled}[/]  candidates=[cyan]{settings.candidate_k}[/]  threshold=[cyan]{settings.rerank_threshold}[/]  floor=[cyan]{settings.rerank_min_best_score}[/]  keep=[cyan]{settings.min_chunks}-{settings.max_chunks}[/]")
     log.info(f"  compression   enabled=[cyan]{settings.compression_enabled}[/]")
+    log.info(f"  retrieval     mode=[cyan]{settings.retrieval_mode}[/]  vector_k=[cyan]{settings.candidate_k}[/]  keyword_k=[cyan]{settings.keyword_top_k}[/]  fusion=[cyan]{settings.fusion_method}[/]  rrf_k=[cyan]{settings.rrf_k}[/]  alpha=[cyan]{settings.fusion_alpha}[/]")
     log.info(f"  keyword       k1=[cyan]{keyword_index.k1}[/]  b=[cyan]{keyword_index.b}[/]  stemming=[cyan]{keyword_index.stemming}[/]  terms=[cyan]{len(keyword_index.postings)}[/]")
     log.info(f"  index         files=[cyan]{len(store.sources())}[/]  chunks=[cyan]{store.count}[/]")
     yield

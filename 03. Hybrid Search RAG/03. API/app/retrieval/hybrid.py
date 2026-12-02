@@ -12,6 +12,12 @@ one search query it:
 4. fuses the two lists (RRF by default, weighted fusion as a setting) and
    keeps the top candidate_k for the reranker.
 
+The retrieval_mode setting chooses which lists take part: both (hybrid,
+the default), only the vector list (Advanced RAG behaviour) or only the
+keyword list. Both searches always run, so the trace shows both scores for
+every candidate; in a single-list mode the other list is simply left out of
+the fusion. The time of each part is recorded for the logs.
+
 The candidates are returned as SearchResult objects (chunk, cosine, row) in
 fused order, which is what the reranker expects, together with the fused
 details of every chunk for the trace.
@@ -29,6 +35,7 @@ from app.keyword.bm25_index import BM25Index
 from app.core.config import get_settings
 from dataclasses import dataclass, field
 import numpy as np
+import time
 
 
 @dataclass
@@ -41,11 +48,15 @@ class HybridRetrieval:
     # Fused details of every candidate, in the same order
     fused: list[FusedResult] = field(default_factory=list)
 
-    # Fusion method used, and how many chunks each list and their union held
+    # Retrieval mode and fusion method used, and how many chunks each list and their union held
+    retrieval_mode: str = "hybrid"
     fusion_method: str = "rrf"
     vector_count: int = 0
     keyword_count: int = 0
     union_count: int = 0
+
+    # Milliseconds of each part: vector search (with the embedding call), keyword search, fusion
+    timings_ms: dict = field(default_factory=dict)
 
 
 def cosine_scores(store: FaissStore, query_vector: np.ndarray, rows: list[int]) -> dict[int, float]:
@@ -69,23 +80,33 @@ def hybrid_candidates(search_query: str, store: FaissStore | None = None, index:
     limit = candidate_count()
 
     # Nothing indexed yet: skip the embedding call
+    mode = settings.retrieval_mode
     if store.count == 0:
-        return HybridRetrieval(fusion_method=settings.fusion_method)
+        return HybridRetrieval(retrieval_mode=mode, fusion_method=settings.fusion_method)
 
     # Vector list: one embedding call, top candidates from FAISS
+    start = time.perf_counter()
     query_vector = embed_query(search_query)
     vector = store.search(query_vector, limit)
+    vector_ms = (time.perf_counter() - start) * 1000
 
     # Keyword list: local BM25 search
+    start = time.perf_counter()
     keyword = keyword_search(search_query, settings.keyword_top_k, store, index)
+    keyword_ms = (time.perf_counter() - start) * 1000
 
-    # Exact scores for every chunk in either list, so each candidate has both
+    # The lists that take part in this mode
+    start = time.perf_counter()
+    vector = vector if mode in ("hybrid", "vector") else []
+    keyword = keyword if mode in ("hybrid", "keyword") else []
+
+    # Exact scores for every chunk in the lists, so each candidate has both
     rows = sorted({hit.row for hit in vector} | {hit.row for hit in keyword})
     cosine = cosine_scores(store, query_vector, rows)
     bm25 = index.scores(search_query)
 
-    # Fuse the two lists with the configured method
-    if settings.fusion_method == "weighted":
+    # Fuse with the configured method (a single list keeps its own order with RRF)
+    if settings.fusion_method == "weighted" and mode == "hybrid":
         fused = weighted_fuse(vector, keyword, settings.fusion_alpha, cosine, bm25)
     else:
         fused = rrf_fuse(vector, keyword, settings.rrf_k)
@@ -99,11 +120,15 @@ def hybrid_candidates(search_query: str, store: FaissStore | None = None, index:
     fused = fused[:limit]
     candidates = [SearchResult(entry.document, entry.vector_score, entry.row) for entry in fused]
 
+    fusion_ms = (time.perf_counter() - start) * 1000
+
     return HybridRetrieval(
         candidates=candidates,
         fused=fused,
-        fusion_method="weighted" if settings.fusion_method == "weighted" else "rrf",
+        retrieval_mode=mode,
+        fusion_method=settings.fusion_method if mode == "hybrid" else "none",
         vector_count=len(vector),
         keyword_count=len(keyword),
         union_count=len(rows),
+        timings_ms={"vector": round(vector_ms, 2), "keyword": round(keyword_ms, 2), "fusion": round(fusion_ms, 3)},
     )

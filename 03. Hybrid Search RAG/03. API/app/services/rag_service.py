@@ -140,11 +140,15 @@ class Trace:
     context_chars_before: int = 0
     context_chars_after: int = 0
 
-    # Fusion method, and how many chunks the vector list, the keyword list and their union held
+    # Retrieval mode, fusion method, and how many chunks the vector list, the keyword list and their union held
+    retrieval_mode: str = ""
     fusion_method: str = ""
     vector_count: int = 0
     keyword_count: int = 0
     union_count: int = 0
+
+    # Milliseconds of each part of the retrieve stage: vector search, keyword search, fusion
+    retrieval_timings_ms: dict = field(default_factory=dict)
 
     # Every candidate, in final order
     candidates: list[TraceCandidate] = field(default_factory=list)
@@ -288,8 +292,14 @@ def answer_question(question: str, history: list[dict] | None = None, usage_kind
             step["keyword"] = retrieval.keyword_count
             step["union"] = retrieval.union_count
             step["candidates"] = len(candidates)
+            step["mode"] = retrieval.retrieval_mode
             step["fusion"] = retrieval.fusion_method
+        trace.retrieval_mode = retrieval.retrieval_mode
         trace.fusion_method = retrieval.fusion_method
+        trace.retrieval_timings_ms = retrieval.timings_ms
+        if retrieval.timings_ms:
+            parts = retrieval.timings_ms
+            log_detail(log, "parts", f"vector=[cyan]{parts['vector']:.0f} ms[/]  keyword=[cyan]{parts['keyword']:.2f} ms[/]  fusion=[cyan]{parts['fusion']:.3f} ms[/]")
         trace.vector_count = retrieval.vector_count
         trace.keyword_count = retrieval.keyword_count
         trace.union_count = retrieval.union_count
@@ -343,6 +353,7 @@ def answer_question(question: str, history: list[dict] | None = None, usage_kind
         # Keep the number of sources with the saved event
         meter.details["sources"] = len(context)
         meter.details["candidates"] = len(candidates)
+        meter.details["retrieval_mode"] = retrieval.retrieval_mode
 
     # Tokens, cost and time of every stage (a stage that did not run counts as zero)
     trace.stage_usage = stage_usage(meter.stages, settings.usd_to_inr)

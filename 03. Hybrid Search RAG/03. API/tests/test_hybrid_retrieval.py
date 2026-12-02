@@ -108,3 +108,38 @@ def test_empty_store_skips_embedding(monkeypatch):
     # Empty store and index
     result = hybrid.hybrid_candidates("anything", FaissStore(dimensions=4), BM25Index())
     assert result.candidates == [] and result.union_count == 0
+
+
+def test_vector_mode_keeps_advanced_rag_order(setup, monkeypatch):
+    """In vector mode the candidates are the vector top list in its own order."""
+
+    # Vector only
+    store, index = setup
+    monkeypatch.setattr(get_settings(), "retrieval_mode", "vector")
+    result = hybrid.hybrid_candidates("E-4021 error", store, index)
+
+    # Chunks 0 and 1 by cosine, no keyword list, no fusion
+    assert [c.row for c in result.candidates] == [0, 1]
+    assert (result.keyword_count, result.fusion_method, result.retrieval_mode) == (0, "none", "vector")
+
+
+def test_keyword_mode_uses_only_bm25(setup, monkeypatch):
+    """In keyword mode only the BM25 list becomes candidates."""
+
+    # Keyword only
+    store, index = setup
+    monkeypatch.setattr(get_settings(), "retrieval_mode", "keyword")
+    result = hybrid.hybrid_candidates("E-4021 error", store, index)
+
+    # Only chunk 3 contains the query terms
+    assert [c.row for c in result.candidates] == [3]
+    assert result.vector_count == 0
+
+
+def test_timings_are_recorded(setup):
+    """Each part of the retrieve stage reports its time."""
+
+    # Hybrid run
+    store, index = setup
+    timings = hybrid.hybrid_candidates("E-4021 error", store, index).timings_ms
+    assert set(timings) == {"vector", "keyword", "fusion"}

@@ -34,6 +34,16 @@ class PipelineSettings(BaseModel):
     chunk_overlap: int
     top_k: int
 
+    # Hybrid retrieval: mode, list lengths, fusion and BM25 settings
+    retrieval_mode: str = "hybrid"
+    keyword_top_k: int = 10
+    fusion_method: str = "rrf"
+    rrf_k: int = 60
+    fusion_alpha: float = 0.5
+    bm25_k1: float = 1.2
+    bm25_b: float = 0.75
+    keyword_stemming: bool = False
+
     # Advanced RAG stages: switches and limits
     rewrite_enabled: bool
     candidate_k: int
