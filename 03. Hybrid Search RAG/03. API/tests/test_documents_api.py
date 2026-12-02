@@ -7,6 +7,7 @@ folder. They check a successful upload and the 400, 409 and 422 errors.
 """
 
 # Imports
+from app.services.keyword_index import get_keyword_index
 from app.services.vector_store import get_vector_store
 from app.services import ingestion_service
 from fastapi.testclient import TestClient
@@ -37,10 +38,12 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "index_dir", tmp_path / "index")
     settings.upload_dir.mkdir()
 
-    # Start every test with a fresh, empty shared store
+    # Start every test with fresh, empty shared indexes
     get_vector_store.cache_clear()
+    get_keyword_index.cache_clear()
     yield TestClient(app)
     get_vector_store.cache_clear()
+    get_keyword_index.cache_clear()
 
 
 def test_upload_indexes_file(client):
@@ -55,7 +58,7 @@ def test_upload_indexes_file(client):
     assert (body["source"], body["documents"], body["chunks"], body["total_chunks"]) == ("policy.txt", 1, 1, 1)
 
     # Every pipeline step reports its duration
-    assert [step["name"] for step in body["steps"]] == ["load", "chunk", "embed", "store", "save"]
+    assert [step["name"] for step in body["steps"]] == ["load", "chunk", "embed", "store", "bm25", "save"]
 
     # The file was saved to the upload folder
     assert (get_settings().upload_dir / "policy.txt").exists()

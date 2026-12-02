@@ -3,7 +3,8 @@ Ingestion service (offline indexing pipeline).
 
 This file runs the full RAG indexing pipeline for one file:
 
-    load the file -> split into chunks -> embed the chunks -> add to FAISS -> save
+    load the file -> split into chunks -> embed the chunks -> add to FAISS
+    -> rebuild the BM25 keyword index -> save both
 
 It connects the building blocks from the ingestion, embeddings and vectorstore
 packages and knows nothing about HTTP. A file whose name is already in the
@@ -15,12 +16,14 @@ FastAPI can run two upload requests in parallel threads.
 """
 
 # Imports
+from app.services.keyword_index import get_keyword_index, rebuild_keyword_index
 from app.core.logging import get_logger, log_detail, log_step
 from app.services.vector_store import get_vector_store
 from app.vectorstore.faiss_store import FaissStore
 from app.ingestion.chunker import chunk_documents
 from app.embeddings.embedder import embed_texts
 from app.ingestion.file_loader import load_file
+from app.keyword.bm25_index import BM25Index
 from app.services.usage import track_usage
 from app.core.config import get_settings
 from dataclasses import dataclass, field
@@ -67,12 +70,13 @@ class IngestionResult:
     steps: list = field(default_factory=list)
 
 
-def ingest_file(path: Path, store: FaissStore | None = None) -> IngestionResult:
-    """Load, chunk, embed and store one file, then save the index."""
+def ingest_file(path: Path, store: FaissStore | None = None, keyword_index: BM25Index | None = None) -> IngestionResult:
+    """Load, chunk, embed and store one file, rebuild the keyword index, then save both."""
 
-    # Read the shared settings and use the shared store unless a test passes one
+    # Read the shared settings and use the shared store and keyword index unless a test passes them
     settings = get_settings()
     store = store or get_vector_store()
+    keyword_index = keyword_index or get_keyword_index()
 
     # Do not index the same file twice
     if path.name in store.sources():
@@ -119,7 +123,7 @@ def ingest_file(path: Path, store: FaissStore | None = None) -> IngestionResult:
             step["tokens"] = meter.embedding_tokens
         steps.append({"name": "embed", "ms": step["duration_ms"]})
 
-        # Steps 4 and 5 change the shared store, so one request at a time
+        # Steps 4 to 6 change the shared indexes, so one request at a time
         with STORE_LOCK:
 
             # Check again: another request may have added this file in the meantime
@@ -132,7 +136,14 @@ def ingest_file(path: Path, store: FaissStore | None = None) -> IngestionResult:
                 step["total_chunks"] = store.count
             steps.append({"name": "store", "ms": step["duration_ms"]})
 
-            # Step 5: save the index so it survives a restart
+            # Step 5: rebuild the BM25 index from all chunks (its statistics are global)
+            with log_step(log, "bm25", k1=settings.bm25_k1, b=settings.bm25_b, stemming=settings.keyword_stemming) as step:
+                rebuild_keyword_index(store, keyword_index)
+                step["terms"] = len(keyword_index.postings)
+                step["chunks"] = keyword_index.count
+            steps.append({"name": "bm25", "ms": step["duration_ms"]})
+
+            # Step 6: save the FAISS index so it survives a restart (the BM25 index saved itself)
             with log_step(log, "save", folder=settings.index_dir.name) as step:
                 store.save(settings.index_dir)
             steps.append({"name": "save", "ms": step["duration_ms"]})

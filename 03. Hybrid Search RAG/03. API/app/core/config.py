@@ -2,9 +2,9 @@
 Application settings.
 
 This file reads every configuration value the app needs (Azure OpenAI chat
-and embedding settings, chunking and retrieval settings, the Advanced RAG
-stage switches for rewriting, reranking, thresholds and compression, data
-folders) from environment variables and from the repository root .env file.
+and embedding settings, chunking and retrieval settings, BM25 keyword
+search settings, the Advanced RAG stage switches for rewriting, reranking,
+thresholds and compression, data folders) from environment variables and from the repository root .env file.
 
 All other files get settings through get_settings(), so values are read once
 and the same Settings object is shared everywhere. An evaluation run can use
@@ -60,6 +60,11 @@ class Settings(BaseSettings):
 
     # Retrieval settings: top_k is used when reranking is off (Naive behaviour)
     top_k: int = 4
+
+    # Keyword search: BM25 parameters and optional light stemming (basic concepts notes 03 and 04)
+    bm25_k1: float = 1.2
+    bm25_b: float = 0.75
+    keyword_stemming: bool = False
 
     # Query rewriting: one gpt-4o-mini call that condenses follow-ups and rewrites the question
     rewrite_enabled: bool = True

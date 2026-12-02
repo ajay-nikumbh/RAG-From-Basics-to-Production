@@ -8,13 +8,16 @@ This file answers questions about the indexed files and manages them:
   in data/uploads.
 - list_chunks: every chunk of one file, in order, for the document viewer.
 - uploaded_file: the path of the original file, so the UI can show the PDF.
-- delete_document: remove a file's chunks from the index and its upload.
+- delete_document: remove a file's chunks from the FAISS index, rebuild the
+  BM25 keyword index without them, and delete the upload.
 """
 
 # Imports
+from app.services.keyword_index import get_keyword_index, rebuild_keyword_index
 from app.services.vector_store import get_vector_store
 from app.services.ingestion_service import STORE_LOCK
 from app.vectorstore.faiss_store import FaissStore
+from app.keyword.bm25_index import BM25Index
 from app.core.config import get_settings
 from datetime import datetime, timezone
 from dataclasses import dataclass
@@ -118,19 +121,23 @@ def list_chunks(source: str, store: FaissStore | None = None) -> list[dict]:
     return chunks
 
 
-def delete_document(source: str, store: FaissStore | None = None) -> int:
-    """Remove a file from the index and delete its upload; return the chunks removed."""
+def delete_document(source: str, store: FaissStore | None = None, keyword_index: BM25Index | None = None) -> int:
+    """Remove a file from both indexes and delete its upload; return the chunks removed."""
 
-    # Use the shared store unless a test passes one
+    # Use the shared store and keyword index unless a test passes them
     settings = get_settings()
     store = store or get_vector_store()
+    keyword_index = keyword_index or get_keyword_index()
 
-    # Change the shared store one request at a time, then save it
+    # Change the shared indexes one request at a time, then save them
     with STORE_LOCK:
         removed = store.remove_source(source)
         if removed == 0:
             raise DocumentNotFoundError(f"'{source}' is not indexed")
         store.save(settings.index_dir)
+
+        # A deleted file must not stay findable by keyword search
+        rebuild_keyword_index(store, keyword_index)
 
     # Remove the original upload too
     (settings.upload_dir / Path(source).name).unlink(missing_ok=True)

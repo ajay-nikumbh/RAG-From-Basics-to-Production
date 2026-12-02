@@ -12,6 +12,7 @@ Interactive API docs are then available at http://127.0.0.1:8002/docs
 """
 
 # Imports
+from app.services.keyword_index import get_keyword_index
 from app.services.vector_store import get_vector_store
 from app.core.logging import get_logger, setup_logging
 from app.api.middleware import log_requests
@@ -28,7 +29,7 @@ settings = get_settings()
 setup_logging(settings.log_level)
 log = get_logger(__name__)
 
-# Create the data folders for uploads and the FAISS index if they are missing
+# Create the data folders for uploads and the indexes if they are missing
 settings.upload_dir.mkdir(parents=True, exist_ok=True)
 settings.index_dir.mkdir(parents=True, exist_ok=True)
 
@@ -37,8 +38,9 @@ settings.index_dir.mkdir(parents=True, exist_ok=True)
 async def lifespan(app: FastAPI):
     """Log the configuration and the loaded index once at startup."""
 
-    # Load the index now, so the first request does not pay for it
+    # Load both indexes now, so the first request does not pay for it
     store = get_vector_store()
+    keyword_index = get_keyword_index()
 
     # Startup summary
     log.info(f"[bold]{settings.app_name}[/] [dim]v{settings.app_version}[/] starting")
@@ -48,6 +50,7 @@ async def lifespan(app: FastAPI):
     log.info(f"  rewrite       enabled=[cyan]{settings.rewrite_enabled}[/]  history_turns=[cyan]{settings.rewrite_history_turns}[/]")
     log.info(f"  rerank        enabled=[cyan]{settings.rerank_enabled}[/]  candidates=[cyan]{settings.candidate_k}[/]  threshold=[cyan]{settings.rerank_threshold}[/]  floor=[cyan]{settings.rerank_min_best_score}[/]  keep=[cyan]{settings.min_chunks}-{settings.max_chunks}[/]")
     log.info(f"  compression   enabled=[cyan]{settings.compression_enabled}[/]")
+    log.info(f"  keyword       k1=[cyan]{keyword_index.k1}[/]  b=[cyan]{keyword_index.b}[/]  stemming=[cyan]{keyword_index.stemming}[/]  terms=[cyan]{len(keyword_index.postings)}[/]")
     log.info(f"  index         files=[cyan]{len(store.sources())}[/]  chunks=[cyan]{store.count}[/]")
     yield
 
