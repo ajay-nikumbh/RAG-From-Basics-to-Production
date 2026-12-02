@@ -12,9 +12,10 @@
  *     again on the Chat page
  *   - Today: spend in rupees, questions and tokens for the current day with
  *     a 7-day cost sparkline, linking to Analytics
- *   - the models and Advanced RAG stage settings in use (rewrite, rerank
- *     candidates, kept chunks and threshold), the API status and the theme
- *     toggle
+ *   - the models, the hybrid retrieval settings (mode, fusion with its
+ *     alpha or k, BM25 parameters) and the Advanced RAG stage settings in
+ *     use (rewrite, rerank candidates, kept chunks and threshold), the API
+ *     status and the theme toggle
  *
  * On small screens it becomes a compact top bar with icon links only.
  */
@@ -22,7 +23,7 @@
 // Imports
 import { BarChart3, FileText, FlaskConical, History, MessageSquareText, Moon, Plus, Sun, ArrowUpRight } from 'lucide-react'
 import { useAnalytics, useDocuments, useHealth, useInrRate } from '@/api/queries'
-import { formatInr, formatTokens, plural } from '@/lib/format'
+import { formatInr, formatTokens, plural, retrievalSetting } from '@/lib/format'
 import { fileType } from '@/features/documents/fileTypes'
 import { Link, NavLink, useNavigate } from 'react-router'
 import { lastDays } from '@/features/analytics/analytics'
@@ -270,6 +271,8 @@ export default function Sidebar() {
           <div className="hidden space-y-1 text-[11px] text-muted-foreground md:block">
             <p className="flex justify-between gap-2"><span>Chat</span><span className="truncate font-mono text-foreground/80">{pipeline.chat_model}</span></p>
             <p className="flex justify-between gap-2"><span>Embed</span><span className="truncate font-mono text-foreground/80" title={pipeline.embedding_model}>{pipeline.embedding_model}</span></p>
+            <p className="flex justify-between gap-2"><span>Retrieval</span><span className="truncate font-mono text-foreground/80">{retrievalSetting(pipeline)}</span></p>
+            <p className="flex justify-between gap-2"><span>BM25</span><span className="truncate font-mono text-foreground/80">k1 {pipeline.bm25_k1}, b {pipeline.bm25_b}{pipeline.keyword_stemming ? ', stem' : ''}</span></p>
             <p className="flex justify-between gap-2"><span>Rewrite</span><span className="font-mono text-foreground/80">{pipeline.rewrite_enabled ? 'on' : 'off'}</span></p>
             <p className="flex justify-between gap-2">
               <span>Rerank</span>

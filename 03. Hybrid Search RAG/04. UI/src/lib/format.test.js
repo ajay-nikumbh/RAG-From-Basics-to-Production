@@ -6,7 +6,7 @@
  */
 
 // Imports
-import { formatBytes, formatCost, formatInr, formatMs, formatTokens, plural, timeAgo } from './format.js'
+import { formatBytes, formatCost, formatInr, formatMs, formatTokens, plural, retrievalSetting, timeAgo } from './format.js'
 import { describe, expect, it } from 'vitest'
 
 describe('format helpers', () => {
@@ -45,5 +45,17 @@ describe('format helpers', () => {
     const now = new Date('2026-11-20T12:00:00Z').getTime()
     expect(timeAgo('2026-11-20T11:55:00Z', now)).toBe('5 min ago')
     expect(timeAgo('2026-11-18T12:00:00Z', now)).toBe('2 d ago')
+  })
+})
+
+describe('retrievalSetting', () => {
+
+  it('names the mode and the fusion parameter', () => {
+
+    // Weighted, RRF, single list and missing settings
+    expect(retrievalSetting({ retrieval_mode: 'hybrid', fusion_method: 'weighted', fusion_alpha: 0.5, rrf_k: 60 })).toBe('hybrid, weighted 0.5')
+    expect(retrievalSetting({ retrieval_mode: 'hybrid', fusion_method: 'rrf', fusion_alpha: 0.5, rrf_k: 60 })).toBe('hybrid, rrf k 60')
+    expect(retrievalSetting({ retrieval_mode: 'keyword' })).toBe('keyword only')
+    expect(retrievalSetting({})).toBe('-')
   })
 })

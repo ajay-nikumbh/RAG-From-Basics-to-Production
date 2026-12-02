@@ -3,7 +3,8 @@
  *
  * Small functions that turn raw numbers from the API into text people read
  * easily: counts with the right plural, file sizes, money (US dollars and
- * Indian rupees), token counts, durations and relative times.
+ * Indian rupees), token counts, durations, relative times and the hybrid
+ * retrieval setting.
  */
 
 // Number plus a word, with an "s" when the count is not 1
@@ -91,4 +92,15 @@ export function timeAgo(iso, now = Date.now()) {
     return `${Math.floor(seconds / 3600)} h ago`
   }
   return `${Math.floor(seconds / 86400)} d ago`
+}
+
+// Hybrid retrieval setting from GET /health: "hybrid, weighted 0.5", "hybrid, rrf k 60" or "vector only"
+export function retrievalSetting(pipeline = {}) {
+  if (!pipeline.retrieval_mode) {
+    return '-'
+  }
+  if (pipeline.retrieval_mode !== 'hybrid') {
+    return `${pipeline.retrieval_mode} only`
+  }
+  return pipeline.fusion_method === 'weighted' ? `hybrid, weighted ${pipeline.fusion_alpha}` : `hybrid, rrf k ${pipeline.rrf_k}`
 }

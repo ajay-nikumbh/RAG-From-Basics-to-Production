@@ -12,7 +12,7 @@
 import { useEffect, useState } from 'react'
 
 // localStorage key for the saved theme
-const STORAGE_KEY = 'advanced-rag-theme'
+const STORAGE_KEY = 'hybrid-rag-theme'
 
 // Saved theme, or the operating system preference
 function initialTheme() {
