@@ -1,6 +1,6 @@
 # Hybrid Search RAG API
 
-**Status:** In progress. Steps 1 to 3 done.
+**Status:** In progress. Steps 1 to 4 done.
 
 The Hybrid Search RAG API starts from the [Advanced RAG API](../../02.%20Advanced%20RAG/03.%20API/) (rewriting, reranking, threshold, trace, per-stage cost, evaluation presets) and add keyword search and fusion step by step, one feature per commit, each with its numbered design doc in `docs/`.
 
@@ -12,7 +12,7 @@ The Hybrid Search RAG API starts from the [Advanced RAG API](../../02.%20Advance
 <tr><td>1</td><td>Project base</td><td>Copy of the Advanced RAG API as the starting point, own data folders, port and settings</td><td><a href="docs/01.%20Project%20Base%20and%20Folder%20Structure.md">Done (doc 01)</a></td></tr>
 <tr><td>2</td><td>Text analysis</td><td>Tokeniser for keyword search: lower-casing, punctuation, stop words, numbers and codes kept</td><td><a href="docs/02.%20Text%20Analysis%20for%20Keyword%20Search.md">Done (doc 02)</a></td></tr>
 <tr><td>3</td><td>BM25 index</td><td>Keyword index over the same chunks, built at ingestion, saved and loaded with the FAISS index</td><td><a href="docs/03.%20BM25%20Index.md">Done (doc 03)</a></td></tr>
-<tr><td>4</td><td>Keyword retrieval</td><td>Top N chunks by BM25 score for the search query</td><td>Planned</td></tr>
+<tr><td>4</td><td>Keyword retrieval</td><td>Top N chunks by BM25 score for the search query</td><td><a href="docs/04.%20Keyword%20Retrieval.md">Done (doc 04)</a></td></tr>
 <tr><td>5</td><td>Fusion</td><td>Reciprocal Rank Fusion and weighted score fusion of the keyword and vector lists</td><td>Planned</td></tr>
 <tr><td>6</td><td>Pipeline integration</td><td>Fused candidates into the existing reranker and threshold; trace shows both lists and the fused order</td><td>Planned</td></tr>
 <tr><td>7</td><td>Settings and logs</td><td>Retriever mode (vector, keyword, hybrid), fusion method, weights, per-stage cost and time</td><td>Planned</td></tr>

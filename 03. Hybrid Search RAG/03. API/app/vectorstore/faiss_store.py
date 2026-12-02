@@ -27,13 +27,16 @@ CHUNKS_FILE = "chunks.json"
 
 @dataclass
 class SearchResult:
-    """One search hit: the chunk and its cosine similarity to the question."""
+    """One search hit: the chunk, its score and its row in the store."""
 
     # The matching chunk
     document: Document
 
-    # Cosine similarity between the question and the chunk
+    # Cosine similarity (vector search) or BM25 score (keyword search)
     score: float
+
+    # Row of the chunk in the store: the same id in FAISS and in the BM25 index
+    row: int = -1
 
 
 class FaissStore:
@@ -112,7 +115,7 @@ class FaissStore:
 
         # Turn row numbers back into chunks
         return [
-            SearchResult(document=self.chunks[row], score=float(score))
+            SearchResult(document=self.chunks[row], score=float(score), row=int(row))
             for score, row in zip(scores[0], rows[0])
         ]
 

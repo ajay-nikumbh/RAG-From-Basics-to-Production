@@ -66,6 +66,9 @@ class Settings(BaseSettings):
     bm25_b: float = 0.75
     keyword_stemming: bool = False
 
+    # Keyword retrieval: how many chunks BM25 returns before fusion
+    keyword_top_k: int = 10
+
     # Query rewriting: one gpt-4o-mini call that condenses follow-ups and rewrites the question
     rewrite_enabled: bool = True
     rewrite_history_turns: int = 3
