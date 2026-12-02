@@ -1,20 +1,30 @@
 # Hybrid Search RAG UI
 
-**Status:** Planned. Built after the API.
+**Status:** In progress. Step 1 (project base) done.
 
-The Hybrid Search RAG UI will start from the [Advanced RAG UI](../../02.%20Advanced%20RAG/04.%20UI/) (follow-up chat, pipeline panel, evaluation presets, stage analytics) and add views that make keyword search and fusion visible, one feature per commit, each with its numbered design doc in `docs/`.
+The Hybrid Search RAG UI starts from the [Advanced RAG UI](../../02.%20Advanced%20RAG/04.%20UI/) (follow-up chat, pipeline panel, evaluation presets, stage analytics) and add views that make keyword search and fusion visible, one feature per commit, each with its numbered design doc in `docs/`.
 
-## Planned additions
+## Steps
 
 <table width="100%">
-<thead><tr><th><img src="../../assets/spacer.png" align="right" width="273" height="1">Feature</th><th><img src="../../assets/spacer.png" align="right" width="1126" height="1">What it shows</th></tr></thead>
+<thead><tr><th><img src="../../assets/spacer.png" align="right" width="51" height="1">Step</th><th><img src="../../assets/spacer.png" align="right" width="272" height="1">Feature</th><th><img src="../../assets/spacer.png" align="right" width="907" height="1">What it shows</th><th><img src="../../assets/spacer.png" align="right" width="168" height="1">Status</th></tr></thead>
 <tbody>
-<tr><td>Two result lists</td><td>Keyword (BM25) and vector results side by side for each answer, with their ranks and scores</td></tr>
-<tr><td>Fusion view</td><td>How each chunk's fused rank came from its keyword and vector ranks</td></tr>
-<tr><td>Matched terms</td><td>The question words that matched in each keyword result</td></tr>
-<tr><td>Retriever presets</td><td>Evals page comparing vector only, keyword only and hybrid against Advanced RAG</td></tr>
+<tr><td>1</td><td>Project base</td><td>Copy of the Advanced RAG UI on port 5175, talking to the Hybrid API on 8002</td><td><a href="docs/01.%20UI%20Project%20Base.md">Done (doc 01)</a></td></tr>
+<tr><td>2</td><td>Retrieval details</td><td>For every candidate: vector rank, keyword rank, fused rank, cosine and BM25; list sizes and part timings</td><td>Planned</td></tr>
+<tr><td>3</td><td>Two lists and fusion</td><td>Keyword and vector lists side by side and how each candidate's fused rank came from them</td><td>Planned</td></tr>
+<tr><td>4</td><td>Evaluation presets</td><td>Evals page comparing vector, keyword and hybrid presets with chunk-level metrics</td><td>Planned</td></tr>
+<tr><td>5</td><td>Settings and overview</td><td>Retrieval mode and fusion settings in the sidebar; the UI overview</td><td>Planned</td></tr>
 </tbody>
 </table>
+
+## Run
+
+```bash
+cd "03. Hybrid Search RAG/04. UI"
+npm install
+npm run dev        # http://localhost:5175, needs the API on port 8002
+npm test
+```
 
 ## Navigation
 
