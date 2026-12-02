@@ -3,9 +3,10 @@
  *
  * This file shows what the Hybrid Search RAG pipeline did for one answer, from
  * the trace that POST /query returns. A one-line summary row opens the
- * panel, which has four parts: the question at each step (as asked,
+ * panel, which has five parts: the question at each step (as asked,
  * understood, searched with), the retrieval (mode, fusion method, the size
- * of the vector and keyword lists and the time of each part), a timeline
+ * of the vector and keyword lists and the time of each part), the two
+ * lists and the fused candidates side by side (FusionView), a timeline
  * with the time, tokens and cost of every stage, and a table of all
  * candidates with their vector, keyword and fused rank, which list found
  * them, cosine and BM25 scores, rank after reranking, reranker score and
@@ -14,11 +15,12 @@
  */
 
 // Imports
-import { ArrowDown, ArrowUp, ChevronDown, Minus, Workflow } from 'lucide-react'
 import { foundBy, rankMove, retrievalFacts, scoreTone, stageRows, traceSummary } from './pipeline'
+import { ArrowDown, ArrowUp, ChevronDown, Minus, Workflow } from 'lucide-react'
 import { formatInr, formatMs, formatTokens } from '@/lib/format'
 import { Tooltip } from '@/components/ui/overlay'
 import { useHealth } from '@/api/queries'
+import FusionView from './FusionView'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 
@@ -260,6 +262,7 @@ export default function PipelinePanel({ trace, cited }) {
         <div className="space-y-5 border-t px-3 py-3">
           <Questions trace={trace} />
           <Retrieval trace={trace} />
+          <FusionView trace={trace} />
           <Stages stageUsage={trace.stage_usage} />
           <Candidates candidates={trace.candidates} threshold={threshold} cited={cited} />
           {trace.compressed && (

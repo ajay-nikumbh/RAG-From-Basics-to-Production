@@ -6,7 +6,9 @@
  * share of the total time, the rank change of every candidate after
  * reranking, the colour of a reranker score against the threshold, which
  * retriever found each candidate, the retrieval facts (mode, fusion, list
- * sizes, time of each part) and a one-line summary of what the pipeline did.
+ * sizes, time of each part), the three columns of the fusion view (vector
+ * list, fused candidates, keyword list) and a one-line summary of what the
+ * pipeline did.
  */
 
 // Stages in pipeline order, with the label and chart colour each one uses
@@ -91,6 +93,30 @@ export function retrievalFacts(trace) {
     counts,
     timings: { vector: timings.vector ?? 0, keyword: timings.keyword ?? 0, fusion: timings.fusion ?? 0 },
   }
+}
+
+// Fusion view columns: each list position with the candidate it became, or null when it did not make the cut
+export function fusionColumns(trace) {
+
+  // Older traces without list rows
+  if (!trace || !trace.vector_rows) {
+    return null
+  }
+
+  // Candidates by row, and in fused order
+  const byRow = new Map(trace.candidates.map((candidate) => [candidate.row, candidate]))
+  const fused = [...trace.candidates].sort((a, b) => a.retrieval_rank - b.retrieval_rank)
+
+  // One entry per list position
+  const column = (rows) => rows.map((row, index) => ({ rank: index + 1, row, candidate: byRow.get(row) ?? null }))
+  return { vector: column(trace.vector_rows), fused, keyword: column(trace.keyword_rows ?? []) }
+}
+
+// Short chunk name for narrow columns: "2005.11401_RAG-Lewis.pdf, page 4" -> "RAG-Lewis p.4"
+export function shortLabel(label = '') {
+  const [file, page] = label.split(', page ')
+  const name = file.replace(/^\d{4}\.\d{4,5}_/, '').replace(/\.(pdf|md|txt|docx|xlsx)$/i, '')
+  return page ? `${name} p.${page}` : name
 }
 
 // One-line summary, for example "Rewritten - hybrid weighted - 10 candidates - 4 sent"

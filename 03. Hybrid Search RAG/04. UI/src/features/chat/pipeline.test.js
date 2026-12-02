@@ -7,7 +7,7 @@
  */
 
 // Imports
-import { foundBy, rankMove, retrievalFacts, scoreTone, stageRows, traceSummary } from './pipeline.js'
+import { foundBy, fusionColumns, rankMove, retrievalFacts, scoreTone, shortLabel, stageRows, traceSummary } from './pipeline.js'
 import { describe, expect, it } from 'vitest'
 
 describe('stageRows', () => {
@@ -106,5 +106,34 @@ describe('hybrid retrieval', () => {
   it('names the mode in the summary', () => {
     expect(traceSummary(trace)).toBe('Rewritten - hybrid weighted - 3 candidates - 2 sent')
     expect(traceSummary({ ...trace, retrieval_mode: 'vector' })).toBe('Rewritten - vector only - 3 candidates - 2 sent')
+  })
+})
+
+describe('fusion view', () => {
+
+  it('maps each list position to the candidate it became', () => {
+
+    // Row 17 is keyword rank 2 and fused rank 1; row 5 is vector rank 1 and fused rank 2; row 9 did not make the cut
+    const trace = {
+      vector_rows: [5, 9],
+      keyword_rows: [3, 17],
+      candidates: [
+        { row: 5, retrieval_rank: 2, label: 'b.pdf, page 1' },
+        { row: 17, retrieval_rank: 1, label: 'a.pdf, page 4' },
+        { row: 3, retrieval_rank: 3, label: 'c.md' },
+      ],
+    }
+    const columns = fusionColumns(trace)
+
+    // Fused order, and list positions with or without a candidate
+    expect(columns.fused.map((c) => c.row)).toEqual([17, 5, 3])
+    expect(columns.vector.map((e) => e.candidate?.retrieval_rank ?? null)).toEqual([2, null])
+    expect(columns.keyword.map((e) => e.candidate.retrieval_rank)).toEqual([3, 1])
+    expect(fusionColumns({ candidates: [] })).toBeNull()
+  })
+
+  it('shortens chunk labels for narrow columns', () => {
+    expect(shortLabel('2005.11401_RAG-Lewis.pdf, page 4')).toBe('RAG-Lewis p.4')
+    expect(shortLabel('hr_policy.md')).toBe('hr_policy')
   })
 })
