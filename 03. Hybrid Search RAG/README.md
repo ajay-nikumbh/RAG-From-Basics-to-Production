@@ -13,6 +13,7 @@
 - [When to Use](#when-to-use)
 - [Limitations](#limitations)
 - [Key Components](#key-components)
+- [What Was Built](#what-was-built)
 - [Folder Contents](#folder-contents)
 - [Research Papers](#research-papers)
 - [Navigation](#navigation)
@@ -81,6 +82,18 @@ flowchart LR
 - Fusion: Reciprocal Rank Fusion and weighted score fusion
 - Reranker and threshold (from Advanced RAG)
 - Evaluation of each retriever and of the fusion
+
+## What Was Built
+
+<img src="04.%20UI/docs/images/showcase/showcase-hybrid-dark.png" width="100%" alt="Hybrid Search RAG answer with the pipeline panel open: the cited chunk was found by keyword search only, fused rank 6, reranker score 10">
+
+<table width="100%">
+<thead><tr><th><img src="../assets/spacer.png" align="right" width="40" height="1">Part</th><th><img src="../assets/spacer.png" align="right" width="680" height="1">Stack</th><th><img src="../assets/spacer.png" align="right" width="680" height="1">Highlights</th></tr></thead>
+<tbody>
+<tr><td><a href="03.%20API/">API</a></td><td>FastAPI, Azure OpenAI gpt-4o-mini and text-embedding-3-small, FAISS, BM25 in plain Python</td><td>Keyword index kept in sync with FAISS; vector and keyword top 10 fused (weighted by default, RRF as a setting); retrieval modes hybrid, vector, keyword; chunk-level evaluation with five presets, three runs each; correctness 0.856 to 1.000 at the same Rs 0.048 per question; 152 tests; 9 design docs</td></tr>
+<tr><td><a href="04.%20UI/">UI</a></td><td>React 19, Vite, Tailwind, Radix, TanStack Query, Recharts</td><td>Pipeline panel with retrieval tiles and found-by badges; vector list, fused candidates and keyword list side by side; evals page with retrieval presets and evidence metrics; retrieval settings in the sidebar; 44 tests; 5 design docs</td></tr>
+</tbody>
+</table>
 
 ## Folder Contents
 
