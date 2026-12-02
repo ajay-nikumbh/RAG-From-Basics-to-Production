@@ -113,6 +113,9 @@ class TraceCandidate:
     vector_rank: int | None = None
     keyword_rank: int | None = None
 
+    # Row of the chunk in the store (the id shared by FAISS and BM25)
+    row: int = -1
+
     # BM25 score of the chunk for the search query, and its fused score
     keyword_score: float | None = None
     fused_score: float | None = None
@@ -149,6 +152,10 @@ class Trace:
 
     # Milliseconds of each part of the retrieve stage: vector search, keyword search, fusion
     retrieval_timings_ms: dict = field(default_factory=dict)
+
+    # Rows of the vector and keyword lists in rank order (for the chunk-level evaluation)
+    vector_rows: list[int] = field(default_factory=list)
+    keyword_rows: list[int] = field(default_factory=list)
 
     # Every candidate, in final order
     candidates: list[TraceCandidate] = field(default_factory=list)
@@ -210,6 +217,7 @@ def build_trace_candidates(chunks: list[RankedChunk], sent: list[RankedChunk], f
             citation=citation,
             vector_rank=details.vector_rank if details else None,
             keyword_rank=details.keyword_rank if details else None,
+            row=chunk.result.row,
             keyword_score=round(details.keyword_score, 3) if details and details.keyword_score is not None else None,
             fused_score=round(details.score, 5) if details else None,
         ))
@@ -297,6 +305,8 @@ def answer_question(question: str, history: list[dict] | None = None, usage_kind
         trace.retrieval_mode = retrieval.retrieval_mode
         trace.fusion_method = retrieval.fusion_method
         trace.retrieval_timings_ms = retrieval.timings_ms
+        trace.vector_rows = retrieval.vector_rows
+        trace.keyword_rows = retrieval.keyword_rows
         if retrieval.timings_ms:
             parts = retrieval.timings_ms
             log_detail(log, "parts", f"vector=[cyan]{parts['vector']:.0f} ms[/]  keyword=[cyan]{parts['keyword']:.2f} ms[/]  fusion=[cyan]{parts['fusion']:.3f} ms[/]")

@@ -1,6 +1,6 @@
 # Hybrid Search RAG API
 
-**Status:** In progress. Steps 1 to 7 done.
+**Status:** In progress. Steps 1 to 7 done; step 8 (evaluation) in progress: presets and chunk-level metrics done (doc 08), runs next.
 
 The Hybrid Search RAG API starts from the [Advanced RAG API](../../02.%20Advanced%20RAG/03.%20API/) (rewriting, reranking, threshold, trace, per-stage cost, evaluation presets) and add keyword search and fusion step by step, one feature per commit, each with its numbered design doc in `docs/`.
 

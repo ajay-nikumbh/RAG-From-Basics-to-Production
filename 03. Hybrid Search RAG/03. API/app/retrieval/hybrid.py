@@ -55,6 +55,10 @@ class HybridRetrieval:
     keyword_count: int = 0
     union_count: int = 0
 
+    # Rows of the vector and keyword lists in rank order, for the chunk-level evaluation
+    vector_rows: list[int] = field(default_factory=list)
+    keyword_rows: list[int] = field(default_factory=list)
+
     # Milliseconds of each part: vector search (with the embedding call), keyword search, fusion
     timings_ms: dict = field(default_factory=dict)
 
@@ -130,5 +134,7 @@ def hybrid_candidates(search_query: str, store: FaissStore | None = None, index:
         vector_count=len(vector),
         keyword_count=len(keyword),
         union_count=len(rows),
+        vector_rows=[hit.row for hit in vector],
+        keyword_rows=[hit.row for hit in keyword],
         timings_ms={"vector": round(vector_ms, 2), "keyword": round(keyword_ms, 2), "fusion": round(fusion_ms, 3)},
     )

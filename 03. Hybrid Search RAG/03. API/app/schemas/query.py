@@ -95,6 +95,9 @@ class TraceCandidateResponse(BaseModel):
     vector_rank: int | None = None
     keyword_rank: int | None = None
 
+    # Row of the chunk in the store, shared by FAISS and BM25
+    row: int = -1
+
     # BM25 score for the search query and fused score
     keyword_score: float | None = None
     fused_score: float | None = None
@@ -130,6 +133,10 @@ class TraceResponse(BaseModel):
 
     # Milliseconds of each part of the retrieve stage: vector, keyword, fusion
     retrieval_timings_ms: dict[str, float] = {}
+
+    # Rows of the vector and keyword lists in rank order
+    vector_rows: list[int] = []
+    keyword_rows: list[int] = []
 
     # Every candidate in final order, and milliseconds per stage
     candidates: list[TraceCandidateResponse]

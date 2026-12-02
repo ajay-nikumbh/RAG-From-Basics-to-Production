@@ -75,5 +75,5 @@ class EvalRunRequest(BaseModel):
     # Test case ids to run; every case when missing
     case_ids: list[str] | None = None
 
-    # Ablation preset A to E (see GET /evals/presets); the current settings when missing
+    # Retrieval preset A to E (see GET /evals/presets); the current settings when missing
     preset: Literal["A", "B", "C", "D", "E"] | None = None

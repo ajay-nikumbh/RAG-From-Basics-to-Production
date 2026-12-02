@@ -5,7 +5,7 @@ This file defines the evaluation endpoints:
 
     POST /evals/answer      grade one answer with the LLM judge
     GET  /evals/testset     the built-in test cases
-    GET  /evals/presets     the ablation presets A to E
+    GET  /evals/presets     the retrieval presets A to E
     POST /evals/runs        start evaluating the pipeline on the test set,
                             optionally with a preset
     GET  /evals/runs        every saved run, newest first, without results
@@ -104,7 +104,7 @@ def testset() -> dict:
 
 @router.get("/evals/presets")
 def presets() -> dict:
-    """The ablation presets A to E: name, description and the settings each one changes."""
+    """The retrieval presets A to E: name, description and the settings each one changes."""
 
     # Presets as defined in the runner
     return {"presets": PRESETS}

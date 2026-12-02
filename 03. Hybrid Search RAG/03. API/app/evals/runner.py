@@ -1,21 +1,27 @@
 """
 Evaluation runner.
 
-This file evaluates the whole Advanced RAG pipeline against the built-in test
-set (testset.json) and saves a report. For every test case it:
+This file evaluates the whole Hybrid Search RAG pipeline against the
+built-in test set (testset.json) and saves a report. For every test case it:
 
     1. asks the question through the normal query pipeline
-    2. checks retrieval: was the expected file among the candidates, and
-       among the chunks kept for the answer?
-    3. grades the answer with the LLM judge, using the reference answer
+    2. checks retrieval at file level: was the expected file among the
+       candidates, and among the chunks kept for the answer?
+    3. checks retrieval at chunk level: an evidence chunk is a chunk of the
+       expected file that contains one of the case's evidence phrases. Was
+       one in the vector list, in the keyword list, among the fused
+       candidates (and at which rank), and among the kept chunks?
+    4. grades the answer with the LLM judge, using the reference answer
 
 Every result also keeps the pipeline trace (rewritten question, candidate
 scores, kept chunks, time per stage), and every report records the pipeline
 settings it ran with, so runs with different stages switched on can be
 compared.
 
-A run can use a preset (A to E) that switches stages on one at a time, as
-planned in the notes (ablation). The preset changes the settings only inside
+A run can use a preset (A to E) that changes only the retrieval: vector
+only (the Advanced RAG baseline), keyword only, hybrid with RRF, hybrid
+with weighted fusion, and hybrid with 15 candidates, as planned in the
+notes (basic concepts note 13). The preset changes the settings only inside
 the run's own thread, so questions asked in the chat at the same time use
 the normal settings.
 
@@ -28,6 +34,7 @@ averages each metric, the retrieval hit rate, latency and cost.
 # Imports
 from app.core.logging import get_logger, log_detail, log_spacer
 from app.core.config import get_settings, override_settings
+from app.services.vector_store import get_vector_store
 from app.services.rag_service import answer_question
 from app.services.usage import track_usage
 from app.evals.judge import judge_answer
@@ -51,35 +58,35 @@ PASS_SCORE = 0.75
 # Metrics averaged in the summary
 METRICS = ("faithfulness", "answer_relevance", "context_precision", "correctness")
 
-# Ablation presets: each adds one stage to the previous one
+# The Advanced RAG stages every preset keeps: rewrite, rerank, threshold, no compression
+ADVANCED_STAGES = {"rewrite_enabled": True, "rerank_enabled": True, "compression_enabled": False}
+
+# Retrieval presets: only the retrieval changes, so differences come from it alone
 PRESETS = {
     "A": {
-        "name": "Naive RAG baseline",
-        "description": "No rewrite, no reranking, top 4 chunks",
-        "changes": {"rewrite_enabled": False, "rerank_enabled": False, "compression_enabled": False},
+        "name": "Vector (Advanced RAG)",
+        "description": "Vector top 10 only: the Advanced RAG baseline",
+        "changes": {**ADVANCED_STAGES, "retrieval_mode": "vector", "candidate_k": 10},
     },
     "B": {
-        "name": "A + rewrite",
-        "description": "Condense and rewrite, then top 4 chunks",
-        "changes": {"rewrite_enabled": True, "rerank_enabled": False, "compression_enabled": False},
+        "name": "Keyword",
+        "description": "BM25 top 10 only, same reranker",
+        "changes": {**ADVANCED_STAGES, "retrieval_mode": "keyword", "candidate_k": 10},
     },
     "C": {
-        "name": "B + rerank, keep 4",
-        "description": "Rewrite, 10 candidates, rerank, always keep the best 4",
-        "changes": {
-            "rewrite_enabled": True, "rerank_enabled": True, "compression_enabled": False,
-            "rerank_threshold": 0.0, "rerank_min_best_score": 0.0, "min_chunks": 4, "max_chunks": 4,
-        },
+        "name": "Hybrid RRF",
+        "description": "Vector and keyword top 10 fused with RRF (k = 60) into 10 candidates (the default)",
+        "changes": {**ADVANCED_STAGES, "retrieval_mode": "hybrid", "fusion_method": "rrf", "candidate_k": 10},
     },
     "D": {
-        "name": "C + threshold and dynamic k",
-        "description": "Rewrite, rerank, keep 1 to 5 chunks scoring 6 or more (the default pipeline)",
-        "changes": {"rewrite_enabled": True, "rerank_enabled": True, "compression_enabled": False},
+        "name": "Hybrid weighted",
+        "description": "Weighted fusion, theoretical min-max, alpha 0.5, 10 candidates",
+        "changes": {**ADVANCED_STAGES, "retrieval_mode": "hybrid", "fusion_method": "weighted", "fusion_alpha": 0.5, "candidate_k": 10},
     },
     "E": {
-        "name": "D + compression",
-        "description": "The default pipeline with extractive compression",
-        "changes": {"rewrite_enabled": True, "rerank_enabled": True, "compression_enabled": True},
+        "name": "Hybrid RRF, 15 candidates",
+        "description": "RRF with 15 candidates (vector top 15), fewer chunks displaced, higher rerank cost",
+        "changes": {**ADVANCED_STAGES, "retrieval_mode": "hybrid", "fusion_method": "rrf", "candidate_k": 15},
     },
 }
 
@@ -161,6 +168,11 @@ def summarize_results(results: list[dict]) -> dict:
     hits = [result["retrieval_hit"] for result in done if result["retrieval_hit"] is not None]
     candidate_hits = [result["candidate_hit"] for result in done if result.get("candidate_hit") is not None]
 
+    # Share of cases with labelled evidence where the check is true
+    def chunk_rate(name):
+        values = [result["chunk"][name] for result in done if result.get("chunk")]
+        return round(sum(values) / len(values), 3) if values else None
+
     # Costs of answering and grading, in US dollars and rupees
     cost = sum(result["answer_cost_usd"] + result["judge_cost_usd"] for result in done)
     rate = get_settings().usd_to_inr
@@ -170,11 +182,67 @@ def summarize_results(results: list[dict]) -> dict:
         "overall": mean(result["overall"] for result in done),
         "retrieval_hit_rate": round(sum(hits) / len(hits), 3) if hits else None,
         "candidate_hit_rate": round(sum(candidate_hits) / len(candidate_hits), 3) if candidate_hits else None,
+        "vector_chunk_hit_rate": chunk_rate("vector_hit"),
+        "keyword_chunk_hit_rate": chunk_rate("keyword_hit"),
+        "candidate_chunk_hit_rate": chunk_rate("candidate_hit"),
+        "kept_chunk_hit_rate": chunk_rate("kept_hit"),
+        "candidate_chunk_mrr": mean(result["chunk"]["candidate_rr"] for result in done if result.get("chunk")),
         "passed": sum(1 for result in done if (result["overall"] or 0) >= PASS_SCORE),
         "failed_cases": len(results) - len(done),
         "avg_latency_ms": round(sum(result["latency_ms"] for result in done) / len(done)) if done else 0,
         "cost_usd": round(cost, 6),
         "cost_inr": round(cost * rate, 4),
+    }
+
+
+def normalize_text(text: str) -> str:
+    """Lower-case text with runs of white space made single spaces, for phrase matching."""
+
+    # PDF text breaks lines inside sentences
+    return " ".join(text.lower().split())
+
+
+def evidence_rows(case: dict) -> set[int]:
+    """Rows of the chunks in the expected file that contain one of the case's evidence phrases."""
+
+    # Cases without evidence phrases are not checked at chunk level
+    phrases = [normalize_text(p) for p in case.get("evidence", [])]
+    if not phrases:
+        return set()
+
+    # Search the chunks of the expected file in the shared store
+    store = get_vector_store()
+    return {
+        row
+        for row, chunk in enumerate(store.chunks)
+        if chunk.metadata.get("source") == case.get("expected_source")
+        and any(phrase in normalize_text(chunk.text) for phrase in phrases)
+    }
+
+
+def chunk_checks(evidence: set[int], trace) -> dict | None:
+    """Chunk-level retrieval checks for one answered case, or None without evidence."""
+
+    # Nothing to check without labelled evidence chunks
+    if not evidence:
+        return None
+
+    # Fused candidate rows in fused order, and the kept rows
+    fused = sorted(trace.candidates, key=lambda candidate: candidate.retrieval_rank)
+    fused_rows = [candidate.row for candidate in fused]
+    kept_rows = {candidate.row for candidate in trace.candidates if candidate.kept}
+
+    # Fused rank of the first evidence chunk (0 when none is a candidate)
+    first = next((rank for rank, row in enumerate(fused_rows, 1) if row in evidence), None)
+
+    return {
+        "evidence_rows": sorted(evidence),
+        "vector_hit": bool(evidence & set(trace.vector_rows)),
+        "keyword_hit": bool(evidence & set(trace.keyword_rows)),
+        "candidate_hit": first is not None,
+        "candidate_rank": first,
+        "candidate_rr": round(1 / first, 3) if first else 0.0,
+        "kept_hit": bool(evidence & kept_rows),
     }
 
 
@@ -191,7 +259,10 @@ def evaluate_case(case: dict) -> dict:
     hit = (expected in sources) if expected else None
     candidate_hit = (expected in candidate_sources) if expected else None
 
-    # Step 3: grade the answer against the retrieved context and the reference
+    # Step 3: chunk-level checks against the case's evidence chunks
+    chunk = chunk_checks(evidence_rows(case), rag.trace)
+
+    # Step 4: grade the answer against the retrieved context and the reference
     with track_usage("eval_judge", question=case["question"][:300]) as meter:
         judgement = judge_answer(case["question"], rag.answer, [source.text for source in rag.sources], case.get("reference"))
         judge_cost = meter.cost(get_settings())
@@ -216,6 +287,7 @@ def evaluate_case(case: dict) -> dict:
         "overall": judgement.overall(),
         "retrieval_hit": hit,
         "candidate_hit": candidate_hit,
+        "chunk": chunk,
         "trace": asdict(rag.trace),
         "latency_ms": rag.usage.latency_ms,
         "answer_cost_usd": rag.usage.cost_usd,

@@ -9,11 +9,14 @@ the saved report, the one-run-at-a-time rule and the endpoints.
 
 # Imports
 from app.services.rag_service import RagAnswer, Source, Trace, TraceCandidate, Usage
+from app.vectorstore.faiss_store import FaissStore
 from app.evals.judge import Judgement, Metric
+from app.ingestion.document import Document
 from fastapi.testclient import TestClient
 from app.core.config import get_settings
 from app.evals import runner
 from app.main import app
+import numpy as np
 import pytest
 
 
@@ -40,7 +43,7 @@ def stubbed(monkeypatch):
 
     # Every question keeps one chunk from the RAG paper, out of two candidates
     def fake_answer(question, history=None, usage_kind="query"):
-        seen.append(get_settings().rerank_enabled)
+        seen.append(get_settings().retrieval_mode)
         source = Source(number=1, label="2005.11401_RAG-Lewis.pdf, page 2", score=0.6, text="RAG-Sequence and RAG-Token", source="2005.11401_RAG-Lewis.pdf", page=2, rerank_score=9.0, retrieval_rank=1)
         candidates = [
             TraceCandidate(1, 1, "2005.11401_RAG-Lewis.pdf, page 2", "2005.11401_RAG-Lewis.pdf", 2, 0.6, 9.0, kept=True, citation=1),
@@ -143,32 +146,78 @@ def test_only_one_run_at_a_time(monkeypatch):
 
 
 def test_preset_changes_settings_for_the_run_only(stubbed):
-    """Preset A runs every question with reranking off, and the shared settings stay unchanged."""
+    """Preset A runs every question with vector retrieval only, and the shared settings stay unchanged."""
 
     # Shared value before the run
-    shared_rerank = get_settings().rerank_enabled
+    shared_mode = get_settings().retrieval_mode
 
     # Run one case with preset A
     client = TestClient(app)
     run_id = client.post("/evals/runs", json={"case_ids": ["rag-variants"], "preset": "A"}).json()["id"]
     report = client.get(f"/evals/runs/{run_id}").json()
 
-    # The question ran without reranking and the report records the preset
-    assert stubbed == [False]
-    assert report["preset"] == "A" and report["preset_name"] == "Naive RAG baseline"
-    assert report["pipeline"]["rerank_enabled"] is False and report["pipeline"]["rewrite_enabled"] is False
+    # The question ran with vector retrieval and the report records the preset
+    assert stubbed == ["vector"]
+    assert report["preset"] == "A" and report["preset_name"] == "Vector (Advanced RAG)"
+    assert report["pipeline"]["retrieval_mode"] == "vector" and report["pipeline"]["rerank_enabled"] is True
 
     # The shared settings did not change
-    assert get_settings().rerank_enabled is shared_rerank
+    assert get_settings().retrieval_mode == shared_mode
 
 
 def test_presets_endpoint_and_unknown_preset():
     """GET /evals/presets lists A to E; an unknown preset gives 422."""
 
-    # Five presets, C keeps exactly four chunks
+    # Five retrieval presets; only E widens the candidate list
     presets = TestClient(app).get("/evals/presets").json()["presets"]
     assert list(presets) == ["A", "B", "C", "D", "E"]
-    assert presets["C"]["changes"]["min_chunks"] == presets["C"]["changes"]["max_chunks"] == 4
+    assert [presets[p]["changes"]["retrieval_mode"] for p in "ABCDE"] == ["vector", "keyword", "hybrid", "hybrid", "hybrid"]
+    assert presets["D"]["changes"]["fusion_method"] == "weighted" and presets["E"]["changes"]["candidate_k"] == 15
 
     # Unknown preset rejected by the schema
     assert TestClient(app).post("/evals/runs", json={"preset": "Z"}).status_code == 422
+
+
+def test_chunk_checks_find_evidence_in_each_list():
+    """Evidence rows are looked up in the vector list, the keyword list, the fused candidates and the kept chunks."""
+
+    # Evidence chunk 17 is keyword rank 4, fused rank 2 and kept; not in the vector list
+    candidates = [
+        TraceCandidate(1, 2, "a", "a.pdf", 1, 0.7, 4.0, kept=False, row=5),
+        TraceCandidate(2, 1, "b", "a.pdf", 4, 0.4, 10.0, kept=True, citation=1, row=17),
+    ]
+    trace = Trace(candidates=candidates, vector_rows=[5, 6], keyword_rows=[8, 9, 10, 17])
+    checks = runner.chunk_checks({17}, trace)
+
+    # Each check and the reciprocal fused rank
+    assert (checks["vector_hit"], checks["keyword_hit"], checks["candidate_hit"], checks["kept_hit"]) == (False, True, True, True)
+    assert checks["candidate_rank"] == 2 and checks["candidate_rr"] == 0.5
+
+
+def test_chunk_checks_without_evidence_or_hit():
+    """No evidence means no check; evidence outside every list gives misses and rank 0."""
+
+    # No labelled evidence
+    assert runner.chunk_checks(set(), Trace()) is None
+
+    # Evidence row 3 is nowhere
+    checks = runner.chunk_checks({3}, Trace(candidates=[TraceCandidate(1, 1, "a", "a.pdf", 1, 0.7, 4.0, kept=True, row=5)], vector_rows=[5]))
+    assert (checks["vector_hit"], checks["candidate_hit"], checks["kept_hit"], checks["candidate_rr"]) == (False, False, False, 0.0)
+
+
+def test_evidence_rows_match_phrases_in_the_expected_file(monkeypatch):
+    """Evidence phrases match case and line breaks loosely, only inside the expected file."""
+
+    # A small store: the phrase appears in two files, split over a line break in one
+    store = FaissStore(dimensions=3)
+    store.add(np.eye(3), [
+        Document("a single\nWikipedia dump", {"source": "rag.pdf"}),
+        Document("other text", {"source": "rag.pdf"}),
+        Document("single wikipedia dump", {"source": "other.pdf"}),
+    ])
+    monkeypatch.setattr(runner, "get_vector_store", lambda: store)
+
+    # Only row 0
+    case = {"expected_source": "rag.pdf", "evidence": ["Single Wikipedia dump"]}
+    assert runner.evidence_rows(case) == {0}
+    assert runner.evidence_rows({"expected_source": "rag.pdf"}) == set()
