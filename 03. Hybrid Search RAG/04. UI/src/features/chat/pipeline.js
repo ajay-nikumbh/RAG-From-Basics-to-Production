@@ -4,8 +4,9 @@
  * This file turns the trace that POST /query returns into the rows the
  * pipeline panel draws: one row per stage with its time, tokens, cost and
  * share of the total time, the rank change of every candidate after
- * reranking, the colour of a reranker score against the threshold, and a
- * one-line summary of what the pipeline did.
+ * reranking, the colour of a reranker score against the threshold, which
+ * retriever found each candidate, the retrieval facts (mode, fusion, list
+ * sizes, time of each part) and a one-line summary of what the pipeline did.
  */
 
 // Stages in pipeline order, with the label and chart colour each one uses
@@ -57,7 +58,42 @@ export function scoreTone(score, threshold = 6) {
   return 'muted'
 }
 
-// One-line summary, for example "Rewritten - 10 candidates - 4 sent"
+// Which list found a candidate: both, vector, keyword or none (not in either top list)
+export function foundBy(candidate) {
+  const inVector = candidate.vector_rank !== null && candidate.vector_rank !== undefined
+  const inKeyword = candidate.keyword_rank !== null && candidate.keyword_rank !== undefined
+  if (inVector && inKeyword) {
+    return 'both'
+  }
+  return inVector ? 'vector' : inKeyword ? 'keyword' : 'none'
+}
+
+// Retrieval facts for the panel: mode, fusion, list sizes and the time of each part
+export function retrievalFacts(trace) {
+
+  // Older traces without hybrid fields
+  if (!trace || !trace.retrieval_mode) {
+    return null
+  }
+
+  // How many candidates came from both lists, only vector, only keyword
+  const counts = { both: 0, vector: 0, keyword: 0, none: 0 }
+  trace.candidates.forEach((candidate) => { counts[foundBy(candidate)] += 1 })
+
+  const timings = trace.retrieval_timings_ms ?? {}
+  return {
+    mode: trace.retrieval_mode,
+    fusion: trace.fusion_method,
+    vector: trace.vector_count,
+    keyword: trace.keyword_count,
+    union: trace.union_count,
+    candidates: trace.candidates.length,
+    counts,
+    timings: { vector: timings.vector ?? 0, keyword: timings.keyword ?? 0, fusion: timings.fusion ?? 0 },
+  }
+}
+
+// One-line summary, for example "Rewritten - hybrid weighted - 10 candidates - 4 sent"
 export function traceSummary(trace) {
 
   // Nothing to summarise without a trace
@@ -67,6 +103,9 @@ export function traceSummary(trace) {
 
   // Rewrite, candidates and sent chunks
   const parts = [trace.rewritten ? 'Rewritten' : 'Not rewritten']
+  if (trace.retrieval_mode) {
+    parts.push(trace.retrieval_mode === 'hybrid' ? `hybrid ${trace.fusion_method}` : `${trace.retrieval_mode} only`)
+  }
   parts.push(`${trace.candidates.length} candidates`)
   parts.push(`${trace.candidates.filter((candidate) => candidate.kept).length} sent`)
 

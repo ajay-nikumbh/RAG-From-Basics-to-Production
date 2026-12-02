@@ -7,7 +7,7 @@
  */
 
 // Imports
-import { rankMove, scoreTone, stageRows, traceSummary } from './pipeline.js'
+import { foundBy, rankMove, retrievalFacts, scoreTone, stageRows, traceSummary } from './pipeline.js'
 import { describe, expect, it } from 'vitest'
 
 describe('stageRows', () => {
@@ -67,5 +67,44 @@ describe('traceSummary', () => {
     // Compression is mentioned when it ran; no trace gives an empty string
     expect(traceSummary({ ...trace, rewritten: false, compressed: true })).toBe('Not rewritten - 3 candidates - 2 sent - compressed')
     expect(traceSummary(null)).toBe('')
+  })
+})
+
+describe('hybrid retrieval', () => {
+
+  // Three candidates: found by both lists, by vector only, by keyword only
+  const trace = {
+    rewritten: true,
+    retrieval_mode: 'hybrid',
+    fusion_method: 'weighted',
+    vector_count: 10,
+    keyword_count: 10,
+    union_count: 19,
+    retrieval_timings_ms: { vector: 320.5, keyword: 0.6, fusion: 0.58 },
+    compressed: false,
+    candidates: [
+      { vector_rank: 4, keyword_rank: 5, kept: true },
+      { vector_rank: 1, keyword_rank: null, kept: false },
+      { vector_rank: null, keyword_rank: 4, kept: true },
+    ],
+  }
+
+  it('tells which list found each candidate', () => {
+    expect(trace.candidates.map(foundBy)).toEqual(['both', 'vector', 'keyword'])
+    expect(foundBy({})).toBe('none')
+  })
+
+  it('collects the retrieval facts', () => {
+    expect(retrievalFacts(trace)).toMatchObject({
+      mode: 'hybrid', fusion: 'weighted', union: 19, candidates: 3,
+      counts: { both: 1, vector: 1, keyword: 1, none: 0 },
+      timings: { vector: 320.5, keyword: 0.6, fusion: 0.58 },
+    })
+    expect(retrievalFacts({ candidates: [] })).toBeNull()
+  })
+
+  it('names the mode in the summary', () => {
+    expect(traceSummary(trace)).toBe('Rewritten - hybrid weighted - 3 candidates - 2 sent')
+    expect(traceSummary({ ...trace, retrieval_mode: 'vector' })).toBe('Rewritten - vector only - 3 candidates - 2 sent')
   })
 })

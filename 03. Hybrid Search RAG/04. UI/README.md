@@ -1,6 +1,6 @@
 # Hybrid Search RAG UI
 
-**Status:** In progress. Step 1 (project base) done.
+**Status:** In progress. Steps 1 and 2 done.
 
 The Hybrid Search RAG UI starts from the [Advanced RAG UI](../../02.%20Advanced%20RAG/04.%20UI/) (follow-up chat, pipeline panel, evaluation presets, stage analytics) and add views that make keyword search and fusion visible, one feature per commit, each with its numbered design doc in `docs/`.
 
@@ -10,7 +10,7 @@ The Hybrid Search RAG UI starts from the [Advanced RAG UI](../../02.%20Advanced%
 <thead><tr><th><img src="../../assets/spacer.png" align="right" width="51" height="1">Step</th><th><img src="../../assets/spacer.png" align="right" width="272" height="1">Feature</th><th><img src="../../assets/spacer.png" align="right" width="907" height="1">What it shows</th><th><img src="../../assets/spacer.png" align="right" width="168" height="1">Status</th></tr></thead>
 <tbody>
 <tr><td>1</td><td>Project base</td><td>Copy of the Advanced RAG UI on port 5175, talking to the Hybrid API on 8002</td><td><a href="docs/01.%20UI%20Project%20Base.md">Done (doc 01)</a></td></tr>
-<tr><td>2</td><td>Retrieval details</td><td>For every candidate: vector rank, keyword rank, fused rank, cosine and BM25; list sizes and part timings</td><td>Planned</td></tr>
+<tr><td>2</td><td>Retrieval details</td><td>For every candidate: vector rank, keyword rank, fused rank, cosine and BM25; list sizes and part timings</td><td><a href="docs/02.%20Retrieval%20Details%20in%20the%20Pipeline%20Panel.md">Done (doc 02)</a></td></tr>
 <tr><td>3</td><td>Two lists and fusion</td><td>Keyword and vector lists side by side and how each candidate's fused rank came from them</td><td>Planned</td></tr>
 <tr><td>4</td><td>Evaluation presets</td><td>Evals page comparing vector, keyword and hybrid presets with chunk-level metrics</td><td>Planned</td></tr>
 <tr><td>5</td><td>Settings and overview</td><td>Retrieval mode and fusion settings in the sidebar; the UI overview</td><td>Planned</td></tr>

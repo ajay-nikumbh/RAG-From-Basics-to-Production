@@ -3,16 +3,19 @@
  *
  * This file shows what the Hybrid Search RAG pipeline did for one answer, from
  * the trace that POST /query returns. A one-line summary row opens the
- * panel, which has three parts: the question at each step (as asked,
- * understood, searched with), a timeline with the time, tokens and cost of
- * every stage, and a table of all candidates with their rank before and
- * after reranking, similarity, reranker score and whether they were sent and
- * cited. Scores are coloured against the threshold from GET /health.
+ * panel, which has four parts: the question at each step (as asked,
+ * understood, searched with), the retrieval (mode, fusion method, the size
+ * of the vector and keyword lists and the time of each part), a timeline
+ * with the time, tokens and cost of every stage, and a table of all
+ * candidates with their vector, keyword and fused rank, which list found
+ * them, cosine and BM25 scores, rank after reranking, reranker score and
+ * whether they were sent and cited. Scores are coloured against the
+ * threshold from GET /health.
  */
 
 // Imports
 import { ArrowDown, ArrowUp, ChevronDown, Minus, Workflow } from 'lucide-react'
-import { rankMove, scoreTone, stageRows, traceSummary } from './pipeline'
+import { foundBy, rankMove, retrievalFacts, scoreTone, stageRows, traceSummary } from './pipeline'
 import { formatInr, formatMs, formatTokens } from '@/lib/format'
 import { Tooltip } from '@/components/ui/overlay'
 import { useHealth } from '@/api/queries'
@@ -25,6 +28,14 @@ const TONE_CLASS = {
   warning: 'bg-highlight text-warning',
   muted: 'bg-muted text-muted-foreground',
   neutral: 'bg-muted text-subtle-foreground',
+}
+
+// Badge style and label of the list that found a candidate
+const FOUND_BY = {
+  both: { label: 'Both', className: 'bg-primary/15 text-primary' },
+  vector: { label: 'Vector', className: 'bg-chart-2/15 text-chart-2' },
+  keyword: { label: 'Keyword', className: 'bg-chart-4/15 text-chart-4' },
+  none: { label: '-', className: 'bg-muted text-subtle-foreground' },
 }
 
 // Small uppercase section title
@@ -54,6 +65,42 @@ function Questions({ trace }) {
         ))}
       </dl>
       <p className="mt-2 font-mono text-[11px] text-subtle-foreground">rewrite: {trace.rewrite_reason}  -  rerank: {trace.rerank_reason}  -  select: {trace.selection_reason}</p>
+    </div>
+  )
+}
+
+// Mode, fusion, list sizes and the time of each part of the retrieve stage
+function Retrieval({ trace }) {
+
+  // Older answers without hybrid fields show nothing
+  const facts = retrievalFacts(trace)
+  if (!facts) {
+    return null
+  }
+
+  // One tile per fact
+  const tiles = [
+    { label: 'Mode', value: facts.mode, sub: facts.mode === 'hybrid' ? `fusion: ${facts.fusion}` : 'single list' },
+    { label: 'Vector list', value: facts.vector, sub: formatMs(facts.timings.vector) },
+    { label: 'Keyword list', value: facts.keyword, sub: `${facts.timings.keyword.toFixed(2)} ms` },
+    { label: 'Union to candidates', value: `${facts.union} to ${facts.candidates}`, sub: `fusion ${facts.timings.fusion.toFixed(2)} ms` },
+  ]
+
+  return (
+    <div>
+      <SectionTitle>Retrieval</SectionTitle>
+      <div className="grid grid-cols-4 gap-2">
+        {tiles.map((tile) => (
+          <div key={tile.label} className="rounded-md border px-2.5 py-2">
+            <p className="text-[11px] text-muted-foreground">{tile.label}</p>
+            <p className="mt-0.5 font-mono text-[13px] font-medium">{tile.value}</p>
+            <p className="font-mono text-[11px] text-muted-foreground">{tile.sub}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-[11.5px] text-muted-foreground">
+        Candidates found by both lists: {facts.counts.both}, vector only: {facts.counts.vector}, keyword only: {facts.counts.keyword}
+      </p>
     </div>
   )
 }
@@ -122,41 +169,56 @@ function Candidates({ candidates, threshold, cited }) {
 
           {/* Fixed widths so the chunk label gets the remaining space */}
           <colgroup>
-            <col className="w-12" />
-            <col className="w-16" />
+            <col className="w-11" />
+            <col className="w-14" />
             <col />
-            <col className="w-20" />
-            <col className="w-16" />
-            <col className="w-24" />
+            <col className="w-[72px]" />
+            <col className="w-10" />
+            <col className="w-10" />
+            <col className="w-14" />
+            <col className="w-12" />
+            <col className="w-12" />
+            <col className="w-[84px]" />
           </colgroup>
           <thead className="bg-muted/60 text-[11px] text-muted-foreground">
             <tr>
-              <th className="px-2.5 py-1.5 text-left font-medium">Rank</th>
-              <th className="px-2.5 py-1.5 text-left font-medium">Was</th>
-              <th className="px-2.5 py-1.5 text-left font-medium">Chunk</th>
-              <th className="px-2.5 py-1.5 text-right font-medium">Similarity</th>
-              <th className="px-2.5 py-1.5 text-right font-medium">Score</th>
-              <th className="px-2.5 py-1.5 text-right font-medium">Status</th>
+              <th className="px-2 py-1.5 text-left font-medium">Rank</th>
+              <th className="px-2 py-1.5 text-left font-medium" title="Fused rank, before reranking">Fused</th>
+              <th className="px-2 py-1.5 text-left font-medium">Chunk</th>
+              <th className="px-2 py-1.5 text-left font-medium">Found by</th>
+              <th className="px-2 py-1.5 text-right font-medium" title="Rank in the vector top list">Vec</th>
+              <th className="px-2 py-1.5 text-right font-medium" title="Rank in the keyword (BM25) top list">KW</th>
+              <th className="px-2 py-1.5 text-right font-medium">Cosine</th>
+              <th className="px-2 py-1.5 text-right font-medium">BM25</th>
+              <th className="px-2 py-1.5 text-right font-medium">Score</th>
+              <th className="px-2 py-1.5 text-right font-medium">Status</th>
             </tr>
           </thead>
           <tbody>
             {candidates.map((candidate) => {
               const tone = scoreTone(candidate.rerank_score, threshold)
               const isCited = candidate.citation !== null && cited.has(candidate.citation)
+              const found = FOUND_BY[foundBy(candidate)]
               return (
                 <tr key={`${candidate.retrieval_rank}-${candidate.label}`} className={cn('border-t', !candidate.kept && 'text-muted-foreground')}>
-                  <td className="px-2.5 py-1.5 font-mono">{candidate.final_rank}</td>
-                  <td className="px-2.5 py-1.5 font-mono">
-                    <span className="flex items-center gap-2">{candidate.retrieval_rank}<Move candidate={candidate} /></span>
+                  <td className="px-2 py-1.5 font-mono">{candidate.final_rank}</td>
+                  <td className="px-2 py-1.5 font-mono">
+                    <span className="flex items-center gap-1.5">{candidate.retrieval_rank}<Move candidate={candidate} /></span>
                   </td>
-                  <td className="truncate px-2.5 py-1.5" title={candidate.label}>{candidate.label}</td>
-                  <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{candidate.similarity.toFixed(3)}</td>
-                  <td className="px-2.5 py-1.5 text-right">
+                  <td className="truncate px-2 py-1.5" title={candidate.label}>{candidate.label}</td>
+                  <td className="px-2 py-1.5">
+                    <span className={cn('rounded px-1.5 py-px text-[11px] font-medium', found.className)}>{found.label}</span>
+                  </td>
+                  <td className="px-2 py-1.5 text-right font-mono tabular-nums">{candidate.vector_rank ?? '-'}</td>
+                  <td className="px-2 py-1.5 text-right font-mono tabular-nums">{candidate.keyword_rank ?? '-'}</td>
+                  <td className="px-2 py-1.5 text-right font-mono tabular-nums">{candidate.similarity.toFixed(3)}</td>
+                  <td className="px-2 py-1.5 text-right font-mono tabular-nums">{candidate.keyword_score === null || candidate.keyword_score === undefined ? '-' : candidate.keyword_score.toFixed(1)}</td>
+                  <td className="px-2 py-1.5 text-right">
                     <span className={cn('inline-block min-w-7 rounded px-1.5 py-px text-center font-mono font-medium', TONE_CLASS[tone])}>
                       {candidate.rerank_score ?? '-'}
                     </span>
                   </td>
-                  <td className="px-2.5 py-1.5 text-right text-[11.5px]">
+                  <td className="px-2 py-1.5 text-right text-[11.5px]">
                     {candidate.kept ? <span className="font-medium text-primary">{isCited ? `Cited [${candidate.citation}]` : `Sent [${candidate.citation}]`}</span> : 'Dropped'}
                   </td>
                 </tr>
@@ -197,6 +259,7 @@ export default function PipelinePanel({ trace, cited }) {
       {open && (
         <div className="space-y-5 border-t px-3 py-3">
           <Questions trace={trace} />
+          <Retrieval trace={trace} />
           <Stages stageUsage={trace.stage_usage} />
           <Candidates candidates={trace.candidates} threshold={threshold} cited={cited} />
           {trace.compressed && (
